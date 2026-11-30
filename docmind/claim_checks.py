@@ -38,6 +38,12 @@ _UNITS = {
 }
 
 
+_LENGTH = re.compile(
+    r"(?<![\w.])(" + NUMBER + r")(?:\s*(mm|cm)|\s+(millimeters?|centimeters?|meters?))\b"
+)
+_LENGTH_UNIT = {"mm": "millimeter", "cm": "centimeter"}
+
+
 def _text(value):
     return "".join(
         str(unicodedata.decimal(c)) if c.isdecimal() else c
@@ -55,6 +61,12 @@ def _number(value):
         return None
 
 
+def _metric_length(value, unit):
+    number = _number(value)
+    key = _LENGTH_UNIT.get(unit, unit.rstrip("s"))
+    return number * Decimal(str(_UNITS[key])) if number is not None else None
+
+
 def numeric_conflicts(claim, quotes):
     """Catch new literal numbers and opposite bounds at the same numeric value.
 
@@ -64,8 +76,27 @@ def numeric_conflicts(claim, quotes):
     text, evidence = _text(claim), _text(" ".join(quotes))
     values = {_number(m.group()) for m in _DIGITS.finditer(evidence)}
     values.update(_WORDS[w] for w in re.findall(r"\b[a-z]+\b", evidence) if w in _WORDS)
+    lengths = {match.start(): match for match in _LENGTH.finditer(text)}
     errors = []
+    if lengths:
+        source_lengths = {
+            _metric_length(match[1], match[2] or match[3])
+            for match in _LENGTH.finditer(evidence)
+        }
+        source_lengths.update(
+            _WORDS[match[1]] * Decimal(str(_UNITS[match[2].rstrip("s")]))
+            for match in re.finditer(
+                r"\b(" + "|".join(_WORDS) + r")\s+(millimeters?|centimeters?|meters?)\b",
+                evidence,
+            )
+        )
+        for match in lengths.values():
+            length = _metric_length(match[1], match[2] or match[3])
+            if length is None or length not in source_lengths:
+                errors.append("unsupported_numeric_literal")
     for m in _DIGITS.finditer(text):
+        if m.start() in lengths:
+            continue
         value = _number(m.group())
         if value is None:
             errors.append("unsupported_numeric_literal")

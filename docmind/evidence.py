@@ -9,7 +9,7 @@ import regex
 
 from docmind.models import SearchResult
 
-VERSION = "quoted-evidence-v3"
+VERSION = "quoted-evidence-v4"
 _ESCAPED = {0x85, 0x2028, 0x2029, 0x61C, 0x200E, 0x200F, 0x200B, 0x2060}
 _ESCAPED.update(range(0x202A, 0x202F))
 _ESCAPED.update(range(0x2066, 0x206A))

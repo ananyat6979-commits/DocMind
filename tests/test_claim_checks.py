@@ -57,3 +57,31 @@ def test_extreme_exponents_cannot_crash_numeric_checks():
 )
 def test_negated_bounds_are_not_reversed(claim, quote):
     assert not numeric_conflicts(claim, [quote])
+
+
+
+@pytest.mark.parametrize(
+    "claim,quote",
+    [
+        ("The focal length is 55mm.", "Use an EF 50mm lens."),
+        ("The bracket is 50cm long.", "The bracket is 50mm long."),
+        ("\u0932\u0947\u0902\u0938 \u096b\u096bmm", "\u0932\u0947\u0902\u0938 50mm"),
+    ],
+)
+def test_compact_metric_lengths_require_matching_value_and_unit(claim, quote):
+    assert numeric_conflicts(claim, [quote]) == ["unsupported_numeric_literal"]
+
+
+@pytest.mark.parametrize(
+    "claim,quote",
+    [
+        ("The focal length is 50mm.", "Canon EF 50 mm lens."),
+        ("The bracket is 50 mm long.", "The bracket is 5 centimeters long."),
+        ("The focal length is 50 millimeters.", "Canon EF 50mm lens."),
+        ("The line is 2 meters long.", "Allow two meters for the line."),
+        ("\u0932\u0947\u0902\u0938 \u096b\u0966mm", "\u0932\u0947\u0902\u0938 50mm"),
+        ("The camera is the EOS 6D.", "Use the Canon EOS 6D camera."),
+    ],
+)
+def test_compact_metric_length_equivalence_preserves_model_names(claim, quote):
+    assert not numeric_conflicts(claim, [quote])
