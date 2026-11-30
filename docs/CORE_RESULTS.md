@@ -121,3 +121,10 @@ On the revised arm, 75% overlap removed four of five unanswerable drafts and six
 ## Hindi supplied-page pilot
 
 The five-question quantized CPU pilot completed all requests on three selected Hindi PDF pages. It returned three answers and two abstentions, and the policy held all five. One answer had an invalid citation. Both BM25 variants located all four proposed positive spans at rank one in a separate one-document check. Human correctness and claim support remain unmeasured. See the [pilot protocol and counts](../reports/releases/r14/README.md).
+
+
+## Hindi quote location diagnostic
+
+All three generated citations identified the correct supplied page. One quote matched literally and one matched after existing normalization. The rejected quote differed only at the sentence end. The reader wrote a Devanagari danda where the extracted page had a period. A post-hoc substitution located one exact source slice with reversible offsets, without changing the saved responses or human review inputs. This explains the observed failure and leaves claim support unmeasured. The check used one observed mismatch, so it does not establish that broader punctuation normalization is safe.
+
+[Numeric quote diagnostic](../reports/releases/r14/quote_diagnostic.json)

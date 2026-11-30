@@ -1,0 +1,19 @@
+{
+  "scope": "Post-hoc location-only diagnostic of saved Hindi pilot quotes",
+  "private_records_sha256": "94e0c7a101f6c93c3a5b993dc58d1cb39fcdb20580027166bbcec44a1b975d7d",
+  "citation_ids_matching_supplied_page": 3,
+  "original_quote_results": {
+    "missing": 1,
+    "normalized": 1,
+    "literal": 1
+  },
+  "rejected_quotes_differing_only_in_final_punctuation": 1,
+  "model_final_character": "U+0964",
+  "source_final_character": "U+002E",
+  "counterfactual_unique_source_slices": 1,
+  "counterfactual_source_slice_lengths": [
+    34
+  ],
+  "human_judgments": 0,
+  "production_matcher_modified": false
+}
