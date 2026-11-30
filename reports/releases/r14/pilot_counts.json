@@ -1,0 +1,59 @@
+{
+  "reader": {
+    "scope": "Five supplied Hindi PDF pages. Completion, format and routing diagnostics only. Source labels and actual answers await human verification.",
+    "requested": 5,
+    "status_counts": {
+      "completed": 5
+    },
+    "finish_reasons": {
+      "final_answer": 3,
+      "abstained": 2
+    },
+    "release_states": {
+      "held": 5
+    },
+    "explicit_abstentions": 2,
+    "output_cap_reaches": 0,
+    "hold_reasons": {
+      "answer_language_unvalidated": 3,
+      "invalid_citation": 1,
+      "invalid_or_missing_quote": 1,
+      "no_citations": 1,
+      "query_language_unvalidated": 5,
+      "language_policy_unvalidated": 4
+    },
+    "wall_seconds": 535.1055986881256,
+    "charged_seconds": 540,
+    "total_cpu_debit_seconds": 17040,
+    "gpu_seconds": 0,
+    "hosted_calls": 0,
+    "private_records_sha256": "94e0c7a101f6c93c3a5b993dc58d1cb39fcdb20580027166bbcec44a1b975d7d"
+  },
+  "retrieval": {
+    "pdf_pages": 84,
+    "indexed_chunks": 11,
+    "proposed_positive_spans": 4,
+    "counts": {
+      "words": {
+        "1": 4,
+        "3": 4,
+        "5": 4
+      },
+      "words_plus_graphemes": {
+        "1": 4,
+        "3": 4,
+        "5": 4
+      }
+    }
+  },
+  "identity": {
+    "source_commit": "1d65e222b7df8d3684ffe27c5576dc5cf2129994",
+    "bundle_sha256": "8687a2b3ca137dc6db6527f5a79fece257e6861ddd7ab343ee46911abbd75bfe",
+    "system_prompt_sha256": "8e5f88f9a5ffa4c89781f855571cc94c963836783422ff482ae475439420d2d1",
+    "source_packet_sha256": "3fd26c1e8255f9ef1a66b7b4998ab7d424a2caf66ea9fc69e2ca11fcc8c6a93b",
+    "wall_reservation_seconds": 1800,
+    "worker_cutoff_seconds": 1740,
+    "cpu_ceiling_seconds": 21600,
+    "gold_sent_to_reader": false
+  }
+}

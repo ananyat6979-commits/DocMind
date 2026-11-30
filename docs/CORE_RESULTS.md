@@ -116,3 +116,8 @@ Each cell below gives retained unanswerable drafts / retained exact-match answer
 On the revised arm, 75% overlap removed four of five unanswerable drafts and six of seven exact matches. Requiring every word removed the remaining unanswerable draft and all seven exact matches. This small retrospective replay measures word overlap and short-answer reference agreement. It leaves human correctness, population risk and independently validated thresholds open. The release policy does not use this check.
 
 [Numeric records and threshold counts](../reports/releases/r13/relevance_replay.json)
+
+
+## Hindi supplied-page pilot
+
+The five-question quantized CPU pilot completed all requests on three selected Hindi PDF pages. It returned three answers and two abstentions, and the policy held all five. One answer had an invalid citation. Both BM25 variants located all four proposed positive spans at rank one in a separate one-document check. Human correctness and claim support remain unmeasured. See the [pilot protocol and counts](../reports/releases/r14/README.md).
