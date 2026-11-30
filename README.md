@@ -23,7 +23,7 @@ See the [bounded gap-closure evidence](docs/CLOSURE_EVIDENCE.md) for the new dis
 [![CI](https://github.com/ananyat6979-commits/DocMind/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/ananyat6979-commits/DocMind/actions/workflows/ci.yml)
 [![Container and provenance](https://github.com/ananyat6979-commits/DocMind/actions/workflows/docker.yml/badge.svg?branch=main)](https://github.com/ananyat6979-commits/DocMind/actions/workflows/docker.yml)
 
-Public image: `ghcr.io/ananyat6979-commits/docmind@sha256:d7ace7c78d27652b43f6fa251ead89f0556dd1f4794927e3c698e0b8f220fc9a`. [Inventory and signed provenance](reports/releases/r13/deployment/parser-quality-v4/image_publication.json) identify the tested build. The image includes cached model weights; the static showcase is the lightweight entry point.
+Public image: `ghcr.io/ananyat6979-commits/docmind@sha256:d55c1f638f4a21080cd14e25ce77477ede08361f08e74344b5f94877d6171304`. [Inventory and signed provenance](reports/releases/r14/deployment/image_publication.json) identify the tested build. The image includes cached model weights; the static showcase is the lightweight entry point.
 
 ## Workflow demo
 

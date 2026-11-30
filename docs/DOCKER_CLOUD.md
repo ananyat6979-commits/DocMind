@@ -59,7 +59,7 @@ After publication, verify the immutable digest with `gh attestation verify oci:/
 After pulling the image, this runs the actual default retrieval/quote pipeline on a tiny original synthetic corpus, using cached E5 and an extractive demonstration reader:
 
 ```sh
-docker run --rm --network none --read-only --tmpfs /tmp:rw,nosuid,size=512m ghcr.io/ananyat6979-commits/docmind@sha256:d7ace7c78d27652b43f6fa251ead89f0556dd1f4794927e3c698e0b8f220fc9a python scripts/offline_demo.py
+docker run --rm --network none --read-only --tmpfs /tmp:rw,nosuid,size=512m ghcr.io/ananyat6979-commits/docmind@sha256:d55c1f638f4a21080cd14e25ce77477ede08361f08e74344b5f94877d6171304 python scripts/offline_demo.py
 ```
 
 It requires no API key, opens no listening port and makes no hosted call. It prints an explicitly unverified draft and exact quoted evidence. It is a component demonstration, not a generative accuracy baseline or a substitute for the authenticated UI/API/parser deployment. Use a published immutable digest in place of latest for a fixed source version. A fresh image pull downloads the baked model weights; they are not fetched at runtime.

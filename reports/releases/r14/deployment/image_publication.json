@@ -1,0 +1,14 @@
+{
+  "source_commit": "ddc772f25f230538a9a3a7a07979ed401ecfae80",
+  "image": "ghcr.io/ananyat6979-commits/docmind",
+  "digest": "sha256:d55c1f638f4a21080cd14e25ce77477ede08361f08e74344b5f94877d6171304",
+  "buildkit_predicate_types": [
+    "https://slsa.dev/provenance/v1",
+    "https://spdx.dev/Document"
+  ],
+  "signed_provenance_workflow": "https://github.com/ananyat6979-commits/DocMind/actions/runs/46401868068",
+  "main_only_attestation_job": "success",
+  "offline_demo_network_disabled_test": "passed",
+  "anonymous_manifest_access_verified": true,
+  "verification_scope": "Anonymous manifest lookup and content digest equality, plus BuildKit SBOM and provenance references. The linked workflow built, exercised and attested the image."
+}
