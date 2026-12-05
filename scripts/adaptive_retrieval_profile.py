@@ -3,6 +3,7 @@ import argparse
 import gc
 import hashlib
 import json
+import math
 import os
 from pathlib import Path
 import sys
@@ -26,7 +27,7 @@ def write(path, value):
 def freeze_adaptive_design(pool, pilot_pair_seconds, remaining_seconds, maximum=40):
     """Freeze a balanced cohort after ten outcome-blind paired timing observations."""
     if len(pilot_pair_seconds) != 10 or any(
-        not isinstance(value, (int, float)) or value <= 0 for value in pilot_pair_seconds
+        not isinstance(value, (int, float)) or not math.isfinite(value) or value <= 0 for value in pilot_pair_seconds
     ):
         raise ValueError("Ten positive paired timing observations are required")
     if len({row["id"] for row in pool}) != len(pool):
@@ -67,10 +68,11 @@ def freeze_adaptive_design(pool, pilot_pair_seconds, remaining_seconds, maximum=
 class CandidateRetriever:
     """Dense search over one question's supplied HotpotQA article candidates."""
 
-    def __init__(self, vectors, results, initial_order, query_encoder, top_k=5):
+    def __init__(self, vectors, results, initial_order, initial_query_vector, query_encoder, top_k=5):
         self.vectors = vectors
         self.results = results
         self.initial_order = list(initial_order)
+        self.initial_query_vector = initial_query_vector
         self.query_encoder = query_encoder
         self.top_k = min(top_k, len(results))
         self.search_calls = 0
@@ -78,14 +80,26 @@ class CandidateRetriever:
         self.retrieved_ids = []
         self.query_seconds = 0.0
 
+    def _results(self, indices, scores):
+        from docmind.models import SearchResult
+
+        return [
+            SearchResult(self.results[index].chunk, float(scores[index]), "dense")
+            for index in indices[: self.top_k]
+        ]
+
+    def initial_results(self):
+        scores = self.vectors @ self.initial_query_vector
+        return self._results(self.initial_order, scores)
+
     def search(self, question, file_ids=None):
         import numpy as np
-        from docmind.models import SearchResult
 
         started = time.monotonic()
         if self.search_calls == 0:
-            indices = self.initial_order
             query = question
+            scores = self.vectors @ self.initial_query_vector
+            indices = self.initial_order
         else:
             query = question
             vector = self.query_encoder.encode(
@@ -93,16 +107,7 @@ class CandidateRetriever:
             )[0]
             scores = self.vectors @ vector
             indices = np.argsort(-scores, kind="stable")[: self.top_k].tolist()
-        if self.search_calls == 0:
-            query_vector = self.query_encoder.encode(
-                ["query: " + query], normalize_embeddings=True
-            )[0]
-            scores = self.vectors @ query_vector
-        chosen = indices[: self.top_k]
-        found = [
-            SearchResult(self.results[index].chunk, float(scores[index]), "dense")
-            for index in chosen
-        ]
+        found = self._results(indices, scores)
         self.search_calls += 1
         self.query_seconds += time.monotonic() - started
         self.queries.append(query)
@@ -227,9 +232,13 @@ def prepare(source, out):
 def run(out, verified_free_gpu_seconds):
     if not 1 <= verified_free_gpu_seconds <= 3000:
         raise ValueError("Verified remaining project compute must be between 1 and 3000 GPU-seconds")
-    now = time.time()
+    profile_started = time.time()
     wall_cap = min(4800, verified_free_gpu_seconds // 2)
-    deadline = min(float(os.getenv("DOCMIND_EVAL_DEADLINE_UNIX", now + wall_cap)), now + wall_cap)
+    deadline = min(
+        float(os.getenv("DOCMIND_EVAL_DEADLINE_UNIX", profile_started + wall_cap)),
+        profile_started + wall_cap,
+    )
+    session_ceiling = deadline - profile_started
     if deadline - now < 180:
         raise ValueError("Insufficient verified free compute for setup and the timing pilot")
     os.environ.pop("GROQ_API_KEY", None)
@@ -321,9 +330,13 @@ def run(out, verified_free_gpu_seconds):
         call_start = len(reader.call_records)
         entry = prepared[item["id"]]
         retriever = CandidateRetriever(
-            entry["vectors"], entry["results"], entry["initial_order"], embedder
+            entry["vectors"],
+            entry["results"],
+            entry["initial_order"],
+            entry["query_vector"],
+            embedder,
         )
-        initial = retriever.search(item["question"])
+        initial = retriever.initial_results()
         initial_hash = digest([(r.chunk.chunk_id, r.chunk.content) for r in initial])
         record = {
             "id": item["id"],
@@ -441,7 +454,7 @@ def run(out, verified_free_gpu_seconds):
                 break
         if time.time() >= deadline - 20:
             break
-    elapsed = time.time() - (deadline - wall_cap)
+    elapsed = time.time() - profile_started
     write(
         out / "compute_usage.json",
         {
@@ -450,7 +463,7 @@ def run(out, verified_free_gpu_seconds):
             "verified_free_gpu_seconds_ceiling": verified_free_gpu_seconds,
             "paid_compute": False,
             "allocated_devices": [torch.cuda.get_device_name(i) for i in range(torch.cuda.device_count())],
-            "session_ceiling_seconds": wall_cap,
+            "session_ceiling_seconds": session_ceiling,
         },
     )
     write(out / "memory.json", {"peak_allocated_device0_bytes": torch.cuda.max_memory_allocated(0)})

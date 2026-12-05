@@ -43,6 +43,7 @@ def test_candidate_retriever_keeps_initial_results_then_adapts_search():
         np.asarray([[1.0, 0.0], [0.0, 1.0]], dtype="float32"),
         chunks,
         [0],
+        np.asarray([1.0, 0.0], dtype="float32"),
         QueryEncoder(),
         top_k=1,
     )
