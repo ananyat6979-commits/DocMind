@@ -37,6 +37,7 @@ Runs used available local compute and private free-tier T4 notebooks. No paid in
 
 | Experiment | Held-out result | What it establishes |
 |---|---|---|
+| [QASPER v0.3, paragraphs and figure/table captions, 1,263 questions](reports/releases/qasper-mixed-evidence/README.md) | BM25 with section/type headers Recall@5 **41.1% [38.7, 43.5]** | Caption matching adds 242 eligible questions; same-question caption ablation lowers recall |
 | [QASPER v0.3 test, per-paper paragraph retrieval](reports/releases/qasper-retrieval/README.md) | BM25 with section headings Recall@5 **46.3% [43.5, 49.2]** | 1,021 evidence-aligned questions; selected-subset article-cluster intervals, not end-to-end QA |
 | HotpotQA, dense BGE with headers, 200 questions | Recall@5 **94.25% [91.75, 96.50]** | Retrieval within the ten supplied distractor contexts |
 | HotpotQA, hybrid plus reranker, same questions | Recall@5 **89.00% [85.75, 92.00]** | Reranking hurt support coverage in this setting |

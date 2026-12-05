@@ -27,7 +27,7 @@ jobs:
           pip install numpy faiss-cpu pypdfium2 python-docx fastapi httpx python-multipart \
                       streamlit python-dotenv tqdm pytest pyyaml ruff mypy regex lingua-language-detector==2.1.1
       - name: Syntax and undefined-name checks
-        run: ruff check docmind scripts tests
+        run: ruff check docmind scripts tests benchmarks
       - name: Strong lint for repaired runtime paths
         run: |
           ruff check --select F,B,I,E701,E702 docmind/claim_checks.py docmind/evidence.py \

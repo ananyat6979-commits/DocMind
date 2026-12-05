@@ -1,0 +1,318 @@
+{
+  "alignment_rule": "Exact NFC and whitespace normalized paragraph or caption; FLOAT SELECTED prefix removed before exact caption match",
+  "archive_sha256": "72a52a41193e2838b8074f80ac074b94f956b84886c36a61c58a7df4171bdd72",
+  "archive_url": "https://qasper-dataset.s3.us-west-2.amazonaws.com/qasper-test-and-evaluator-v0.3.tgz",
+  "candidate_order": "Deduplicated abstract and full-text paragraphs, then figure/table captions in source order",
+  "eligibility": {
+    "eligible": 1263,
+    "incomplete_evidence_alignment": 89,
+    "no_answerable_annotation": 79,
+    "no_evidence_annotation": 20
+  },
+  "evidence_alignment": {
+    "aligned_figure_table_caption_evidence_spans": 322,
+    "aligned_paragraph_evidence_spans": 3224,
+    "float_marker_evidence_spans": 322
+  },
+  "k": 5,
+  "metrics": {
+    "bm25": {
+      "ndcg": {
+        "article_clusters": 410,
+        "ci95": [
+          0.28393128042845905,
+          0.32036007299561886
+        ],
+        "mean": 0.30183998212002094,
+        "requested_questions": 1263,
+        "status": "Nominal article-cluster sensitivity, selected sample only"
+      },
+      "recall": {
+        "article_clusters": 410,
+        "ci95": [
+          0.36625871786165903,
+          0.4134417770856479
+        ],
+        "mean": 0.38942074904070156,
+        "requested_questions": 1263,
+        "status": "Nominal article-cluster sensitivity, selected sample only"
+      }
+    },
+    "bm25_with_headers": {
+      "ndcg": {
+        "article_clusters": 410,
+        "ci95": [
+          0.3021144218512455,
+          0.3388028096358366
+        ],
+        "mean": 0.3200319160927915,
+        "requested_questions": 1263,
+        "status": "Nominal article-cluster sensitivity, selected sample only"
+      },
+      "recall": {
+        "article_clusters": 410,
+        "ci95": [
+          0.3874181432619476,
+          0.43463185592666115
+        ],
+        "mean": 0.4106303281481429,
+        "requested_questions": 1263,
+        "status": "Nominal article-cluster sensitivity, selected sample only"
+      }
+    },
+    "document_order": {
+      "ndcg": {
+        "article_clusters": 410,
+        "ci95": [
+          0.045431690033973876,
+          0.061379569573894746
+        ],
+        "mean": 0.05289621927541911,
+        "requested_questions": 1263,
+        "status": "Nominal article-cluster sensitivity, selected sample only"
+      },
+      "recall": {
+        "article_clusters": 410,
+        "ci95": [
+          0.08247318682579184,
+          0.11415181781642444
+        ],
+        "mean": 0.09767528811471805,
+        "requested_questions": 1263,
+        "status": "Nominal article-cluster sensitivity, selected sample only"
+      }
+    },
+    "headers_minus_bm25": {
+      "ndcg": {
+        "article_clusters": 410,
+        "ci95": [
+          0.01255588554097238,
+          0.023653888181815533
+        ],
+        "mean": 0.018191933972770576,
+        "requested_questions": 1263,
+        "status": "Nominal article-cluster sensitivity, selected sample only"
+      },
+      "recall": {
+        "article_clusters": 410,
+        "ci95": [
+          0.013718729456820225,
+          0.02872653645732092
+        ],
+        "mean": 0.02120957910744134,
+        "requested_questions": 1263,
+        "status": "Nominal article-cluster sensitivity, selected sample only"
+      }
+    }
+  },
+  "numeric_record_count": 1263,
+  "numeric_records_sha256": "dcf17a9741e8b3faf75a17b40a7e6752e18e3c0c6b923ab5238d97b47f7849f7",
+  "papers": 416,
+  "paragraph_only_comparison": {
+    "exact_question_and_gold_match": true,
+    "metrics": {
+      "bm25": {
+        "ndcg": {
+          "captions_minus_paragraph_only": {
+            "article_clusters": 383,
+            "ci95": [
+              -0.026923967054305435,
+              -0.01581803579555137
+            ],
+            "mean": -0.02118767023576416,
+            "requested_questions": 1021,
+            "status": "Nominal article-cluster sensitivity, selected sample only"
+          },
+          "paragraph_only": {
+            "article_clusters": 383,
+            "ci95": [
+              0.31940096670845325,
+              0.3658416296001334
+            ],
+            "mean": 0.3427659914559589,
+            "requested_questions": 1021,
+            "status": "Nominal article-cluster sensitivity, selected sample only"
+          },
+          "paragraphs_plus_captions": {
+            "article_clusters": 383,
+            "ci95": [
+              0.2988163765086767,
+              0.34468367264974703
+            ],
+            "mean": 0.32157832122019475,
+            "requested_questions": 1021,
+            "status": "Nominal article-cluster sensitivity, selected sample only"
+          }
+        },
+        "recall": {
+          "captions_minus_paragraph_only": {
+            "article_clusters": 383,
+            "ci95": [
+              -0.03248718219453799,
+              -0.01549958745874588
+            ],
+            "mean": -0.02375511092455265,
+            "requested_questions": 1021,
+            "status": "Nominal article-cluster sensitivity, selected sample only"
+          },
+          "paragraph_only": {
+            "article_clusters": 383,
+            "ci95": [
+              0.4162709979423358,
+              0.4736794264047175
+            ],
+            "mean": 0.4447561878756786,
+            "requested_questions": 1021,
+            "status": "Nominal article-cluster sensitivity, selected sample only"
+          },
+          "paragraphs_plus_captions": {
+            "article_clusters": 383,
+            "ci95": [
+              0.39188972302130454,
+              0.45042631897620183
+            ],
+            "mean": 0.42100107695112593,
+            "requested_questions": 1021,
+            "status": "Nominal article-cluster sensitivity, selected sample only"
+          }
+        }
+      },
+      "bm25_with_headers": {
+        "ndcg": {
+          "captions_minus_paragraph_only": {
+            "article_clusters": 383,
+            "ci95": [
+              -0.02200183267617286,
+              -0.012000650818552295
+            ],
+            "mean": -0.016670441043571946,
+            "requested_questions": 1021,
+            "status": "Nominal article-cluster sensitivity, selected sample only"
+          },
+          "paragraph_only": {
+            "article_clusters": 383,
+            "ci95": [
+              0.33561696672465857,
+              0.3819390331416076
+            ],
+            "mean": 0.3588088656037565,
+            "requested_questions": 1021,
+            "status": "Nominal article-cluster sensitivity, selected sample only"
+          },
+          "paragraphs_plus_captions": {
+            "article_clusters": 383,
+            "ci95": [
+              0.3193974330365497,
+              0.3649665452208349
+            ],
+            "mean": 0.34213842456018456,
+            "requested_questions": 1021,
+            "status": "Nominal article-cluster sensitivity, selected sample only"
+          }
+        },
+        "recall": {
+          "captions_minus_paragraph_only": {
+            "article_clusters": 383,
+            "ci95": [
+              -0.02680391100793836,
+              -0.011879958073311266
+            ],
+            "mean": -0.018924024066041698,
+            "requested_questions": 1021,
+            "status": "Nominal article-cluster sensitivity, selected sample only"
+          },
+          "paragraph_only": {
+            "article_clusters": 383,
+            "ci95": [
+              0.43485410982911754,
+              0.4923070706022756
+            ],
+            "mean": 0.46345206648830545,
+            "requested_questions": 1021,
+            "status": "Nominal article-cluster sensitivity, selected sample only"
+          },
+          "paragraphs_plus_captions": {
+            "article_clusters": 383,
+            "ci95": [
+              0.4168476306867269,
+              0.47306950895114436
+            ],
+            "mean": 0.4445280424222638,
+            "requested_questions": 1021,
+            "status": "Nominal article-cluster sensitivity, selected sample only"
+          }
+        }
+      },
+      "document_order": {
+        "ndcg": {
+          "captions_minus_paragraph_only": {
+            "article_clusters": 383,
+            "ci95": [
+              0.0,
+              0.0
+            ],
+            "mean": 0.0,
+            "requested_questions": 1021,
+            "status": "Nominal article-cluster sensitivity, selected sample only"
+          },
+          "paragraph_only": {
+            "article_clusters": 383,
+            "ci95": [
+              0.052432953401640926,
+              0.07145719238501735
+            ],
+            "mean": 0.061928222392546146,
+            "requested_questions": 1021,
+            "status": "Nominal article-cluster sensitivity, selected sample only"
+          },
+          "paragraphs_plus_captions": {
+            "article_clusters": 383,
+            "ci95": [
+              0.052432953401640926,
+              0.07145719238501735
+            ],
+            "mean": 0.061928222392546146,
+            "requested_questions": 1021,
+            "status": "Nominal article-cluster sensitivity, selected sample only"
+          }
+        },
+        "recall": {
+          "captions_minus_paragraph_only": {
+            "article_clusters": 383,
+            "ci95": [
+              0.0,
+              0.0
+            ],
+            "mean": 0.0,
+            "requested_questions": 1021,
+            "status": "Nominal article-cluster sensitivity, selected sample only"
+          },
+          "paragraph_only": {
+            "article_clusters": 383,
+            "ci95": [
+              0.0973248045635149,
+              0.13436190123846445
+            ],
+            "mean": 0.1156518663619545,
+            "requested_questions": 1021,
+            "status": "Nominal article-cluster sensitivity, selected sample only"
+          },
+          "paragraphs_plus_captions": {
+            "article_clusters": 383,
+            "ci95": [
+              0.0973248045635149,
+              0.13436190123846445
+            ],
+            "mean": 0.1156518663619545,
+            "requested_questions": 1021,
+            "status": "Nominal article-cluster sensitivity, selected sample only"
+          }
+        }
+      }
+    },
+    "questions": 1021,
+    "scope": "Same questions and same gold paragraph evidence as the published paragraph-only subset"
+  },
+  "questions": 1451,
+  "scope": "QASPER v0.3 test, single supplied paper, paragraphs plus figure/table captions"
+}
