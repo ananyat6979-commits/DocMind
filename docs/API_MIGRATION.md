@@ -79,9 +79,15 @@ Extraction quality v3 permits only recognized line-leading Word bullet glyphs fo
 
 The fresh v3 parser equivalence manifest is `reports/releases/r4/parser_equivalence_quality_v3.json`. It compares current extraction only and does not retroactively validate historical downstream outputs.
 
+## Language policy v5
+
+New ingestion records `language-v5`. Document-level selection considers readable, nonquarantined prose. It can corroborate pooled English when individual units are short or uncertain, but requires at least 40 readable letters, three English marker words, an English detector score of at least 0.9 and a margin of at least 0.4. A confidently recognized foreign-language unit blocks the all-unknown fallback. These thresholds are conservative routing heuristics, not validated language accuracy or a claim of Hindi answer capability.
+
+Cached documents carrying `language-v1` through `language-v4` metadata remain readable with their saved metadata and chunk identities on ordinary cache hits. Rebuild a document explicitly to apply v5, using the existing `ingest(path, store=store, rebuild_index=True)` path or an isolated corpus. Rebuilding creates new chunk IDs and can invalidate responses that refer to the old chunks. Keep the original store and historical decisions intact. Do not describe the rebuild as identity-preserving re-embedding, and do not relabel historical measurements as v5 results.
+
 ## Language sampler v4
 
-New ingestion records `language-v4`. This repairs corrupted Hindi danda/double-danda sentence delimiters in the language hint sampler and prevents typographic apostrophes from accidentally splitting sampled text. It changes language-hint sampling, not extracted source text or evidence offsets. Hindi answers still require review; this repair is not Hindi answer-quality validation.
+At the v4 release, new ingestion recorded `language-v4`. This repairs corrupted Hindi danda/double-danda sentence delimiters in the language hint sampler and prevents typographic apostrophes from accidentally splitting sampled text. It changes language-hint sampling, not extracted source text or evidence offsets. Hindi answers still require review; this repair is not Hindi answer-quality validation.
 
 Cached v3 documents remain readable with their recorded metadata and chunk identities. A repeated upload keeps that cache unchanged. To refresh its language metadata, deliberately reprocess retained authorized source files using the existing rebuild path or an isolated corpus. The Python pipeline argument is `ingest(path, store=store, rebuild_index=True)`. An explicit rebuild creates new chunk IDs; old responses referencing removed chunks remain subject to the existing deleted-evidence protections. Do not describe this reprocessing as an identity-preserving re-embedding.
 
