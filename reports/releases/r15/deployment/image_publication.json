@@ -1,0 +1,22 @@
+{
+  "source_commit": "6a478f4d69d8da72427147ff7eed1b49644316a7",
+  "workflow_run": "https://github.com/ananyat6979-commits/DocMind/actions/runs/47525081203",
+  "image": "ghcr.io/ananyat6979-commits/docmind",
+  "digest": "sha256:9ad5e65a22b328d596c8eb96c04235f95b4d752df6e347669ed3439ded6c0e2d",
+  "tags": [
+    "latest",
+    "6a478f4d69d8da72427147ff7eed1b49644316a7"
+  ],
+  "platform": "linux/amd64",
+  "build": {
+    "smoke_models_with_network_disabled": "passed",
+    "default_retrieval_and_attribution": "passed",
+    "bounded_loopback_http": "passed",
+    "offline_reader": "passed",
+    "ui_health": "passed",
+    "sbom": "generated",
+    "provenance": "generated",
+    "signed_attestation": "passed"
+  },
+  "verified_at": "2026-12-05"
+}
