@@ -239,7 +239,7 @@ def run(out, verified_free_gpu_seconds):
         profile_started + wall_cap,
     )
     session_ceiling = deadline - profile_started
-    if deadline - now < 180:
+    if deadline - profile_started < 180:
         raise ValueError("Insufficient verified free compute for setup and the timing pilot")
     os.environ.pop("GROQ_API_KEY", None)
     os.environ.update(
