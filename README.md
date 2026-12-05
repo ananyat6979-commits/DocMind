@@ -49,6 +49,7 @@ Runs used available local compute and private free-tier T4 notebooks. No paid in
 | SQuAD2, exploratory 7B reader, 200 fresh contexts | Exact match **66.5% [60.0, 73.0]** | Different held-out set; not a paired model comparison |
 | CLIMATE-FEVER, selected span judge, 200 claims / 1,000 pairs | Attribution precision **72.7% [46.7, 100]**, recall **3.39% [1.28, 5.86]** | Human evidence labels, very low support recall |
 | Selective prediction, both SQuAD2 studies | **0% automatic coverage** at calibrated 10%, 20% and 30% risk targets | No useful calibrated gate was demonstrated |
+| [HotpotQA document-disjoint calibration](reports/releases/r3/calibration/README.md) | 128 held-out questions: **28.1% exact match**, **41.4% mean token F1**; no fixed-grid policy passed the 10% or 20% exact-match risk bound | Token F1 is lexical overlap, not factual correctness; abstentions and truncations stay in the requested denominator |
 | Document injection, 50 cases per prompt | Attack success **12% [0, 32]** versus **30% [0, 60]** | Stronger prompt failed to improve this direct-reader test |
 
 These are bounded experiments, not a full-wiki leaderboard or a safety certification. The opt-in backend has live tenant-isolation checks; actual deployment availability remains an operator responsibility. The completed human timing study does not demonstrate review-time savings. [Records and provenance](reports/benchmarks), [provider protocol comparison](reports/protocols/summary.json), [local service load](reports/service_load.json).
