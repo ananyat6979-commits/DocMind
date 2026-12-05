@@ -145,7 +145,7 @@ def _ingest_file(
         compatible = (
             prior.get("boundaries") == boundary_version
             and prior.get("language")
-            in (language_version, "language-v1", "language-v2", "language-v3")
+            in (language_version, "language-v1", "language-v2", "language-v3", "language-v4")
             and prior.get("extraction_quality")
             in (quality_version, "extraction-quality-v2", "extraction-quality-v3")
         )
