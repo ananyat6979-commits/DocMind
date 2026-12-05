@@ -37,6 +37,7 @@ Runs used available local compute and private free-tier T4 notebooks. No paid in
 
 | Experiment | Held-out result | What it establishes |
 |---|---|---|
+| [QASPER v0.3 test, per-paper paragraph retrieval](reports/releases/qasper-retrieval/README.md) | BM25 with section headings Recall@5 **46.3% [43.5, 49.2]** | 1,021 evidence-aligned questions; selected-subset article-cluster intervals, not end-to-end QA |
 | HotpotQA, dense BGE with headers, 200 questions | Recall@5 **94.25% [91.75, 96.50]** | Retrieval within the ten supplied distractor contexts |
 | HotpotQA, hybrid plus reranker, same questions | Recall@5 **89.00% [85.75, 92.00]** | Reranking hurt support coverage in this setting |
 | HotpotQA, 1.5B reader, dense top five | Exact match **20.0% [14.5, 25.5]** | High retrieval recall did not imply good answers |

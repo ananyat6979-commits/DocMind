@@ -1,0 +1,106 @@
+{
+  "archive_sha256": "72a52a41193e2838b8074f80ac074b94f956b84886c36a61c58a7df4171bdd72",
+  "archive_url": "https://qasper-dataset.s3.us-west-2.amazonaws.com/qasper-test-and-evaluator-v0.3.tgz",
+  "eligibility": {
+    "eligible": 1021,
+    "incomplete_paragraph_alignment": 331,
+    "no_answerable_annotation": 79,
+    "no_evidence_annotation": 20
+  },
+  "k": 5,
+  "metrics": {
+    "bm25": {
+      "ndcg": {
+        "article_clusters": 383,
+        "ci95": [
+          0.31940096670845325,
+          0.3658416296001334
+        ],
+        "mean": 0.3427659914559589,
+        "requested_questions": 1021,
+        "status": "Nominal article-cluster sensitivity, selected sample only"
+      },
+      "recall": {
+        "article_clusters": 383,
+        "ci95": [
+          0.4162709979423358,
+          0.4736794264047175
+        ],
+        "mean": 0.4447561878756786,
+        "requested_questions": 1021,
+        "status": "Nominal article-cluster sensitivity, selected sample only"
+      }
+    },
+    "bm25_with_headers": {
+      "ndcg": {
+        "article_clusters": 383,
+        "ci95": [
+          0.33561696672465857,
+          0.3819390331416076
+        ],
+        "mean": 0.3588088656037565,
+        "requested_questions": 1021,
+        "status": "Nominal article-cluster sensitivity, selected sample only"
+      },
+      "recall": {
+        "article_clusters": 383,
+        "ci95": [
+          0.43485410982911754,
+          0.4923070706022756
+        ],
+        "mean": 0.46345206648830545,
+        "requested_questions": 1021,
+        "status": "Nominal article-cluster sensitivity, selected sample only"
+      }
+    },
+    "document_order": {
+      "ndcg": {
+        "article_clusters": 383,
+        "ci95": [
+          0.052432953401640926,
+          0.07145719238501735
+        ],
+        "mean": 0.061928222392546146,
+        "requested_questions": 1021,
+        "status": "Nominal article-cluster sensitivity, selected sample only"
+      },
+      "recall": {
+        "article_clusters": 383,
+        "ci95": [
+          0.0973248045635149,
+          0.13436190123846445
+        ],
+        "mean": 0.1156518663619545,
+        "requested_questions": 1021,
+        "status": "Nominal article-cluster sensitivity, selected sample only"
+      }
+    },
+    "headers_minus_bm25": {
+      "ndcg": {
+        "article_clusters": 383,
+        "ci95": [
+          0.010098065381275454,
+          0.022752371564051677
+        ],
+        "mean": 0.016042874147797648,
+        "requested_questions": 1021,
+        "status": "Nominal article-cluster sensitivity, selected sample only"
+      },
+      "recall": {
+        "article_clusters": 383,
+        "ci95": [
+          0.010975342407866694,
+          0.026700385365246587
+        ],
+        "mean": 0.018695878612626896,
+        "requested_questions": 1021,
+        "status": "Nominal article-cluster sensitivity, selected sample only"
+      }
+    }
+  },
+  "numeric_record_count": 1021,
+  "numeric_records_sha256": "3d3a3f6521f7c93820f815a320368594d272272880816cc269a518c4628da0c8",
+  "papers": 416,
+  "questions": 1451,
+  "scope": "QASPER v0.3 test, single supplied paper, complete textual evidence alignment required"
+}
