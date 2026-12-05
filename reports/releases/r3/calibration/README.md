@@ -10,6 +10,8 @@ The frozen local-reader study completed 128 calibration and 128 held-out HotpotQ
 
 Ungated exact match was 36/128, or 28.1 percent. Model abstention and truncated outputs remain in the requested denominator. Ranking availability differs by signal, so the table does not establish a paired improvement. Exact-match risk can penalize aliases and wording; it does not measure factual error or human claim support. These results use supplied HotpotQA distractor articles, E5 paragraph retrieval, and a direct local Qwen reader. They are not an estimate for real PDFs, Hindi, the production ReAct flow or the hosted provider.
 
+A post-hoc metric sensitivity on the same held-out set gives mean token F1 0.414 versus exact match 0.281. Sixteen of 128 rows with zero exact match had token F1 of at least 0.5, and two had at least 0.8. This quantifies partial lexical overlap, but token F1 is not human factual correctness or claim support. The predeclared calibration bounds remain specific to binary exact match; no threshold was selected from token F1.
+
 The fixed-grid verifier threshold of 1.0 still selected 96 held-out answers, with 64 exact-match errors. Its saturated probability is not evidence of correctness. Token confidence ranked answers more usefully but did not isolate a low-risk release set on the frozen grid. A different grid, new features or larger calibration sample requires a new study rather than tuning these outcomes.
 
 ![Held-out descriptive coverage and risk](coverage-risk.png)

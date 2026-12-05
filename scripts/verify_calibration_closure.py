@@ -23,7 +23,7 @@ def eligible(row,signal,threshold):
 
 def verify(directory):
     def read(name):return json.loads((directory/name).read_text(encoding='utf-8'))
-    rows=read('numeric_records.json');cohort=read('cohort.json');summary=read('summary.json');policies=read('policies.json');pool=read('pool_ids.json')
+    rows=read('numeric_records.json');cohort=read('cohort.json');summary=read('summary.json');policies=read('policies.json');pool=read('pool_ids.json');analysis=read('failure_analysis.json')
     assert len(rows)==len({r['id'] for r in rows})
     assert not set(cohort['calibration'])&set(cohort['heldout'])
     assert not set(pool['pilot'])&set(cohort['calibration']+cohort['heldout'])
@@ -61,7 +61,15 @@ def verify(directory):
         value=sum((a>b)+.5*(a==b) for a in positive for b in negative)/(len(positive)*len(negative))
         assert abs(published['auroc']-value)<1e-12 and published['n_available']==len(available)
     assert summary['baselines']['ungated_completed_generation']['correct']==sum(r['correct'] for r in held)
-    print(json.dumps({'verified_records':len(rows),'heldout':len(held),'passing_policies':sum(p['threshold'] is not None for p in policies)}))
+    metric=analysis['heldout_metric_sensitivity']
+    answered=[r for r in held if not r['abstained']]
+    assert metric['requested']==len(held) and metric['answered']==len(answered)
+    assert abs(metric['mean_exact_match']-sum(bool(r['correct']) for r in held)/len(held))<1e-12
+    assert abs(metric['mean_token_f1']-sum(r['token_f1'] for r in held)/len(held))<1e-12
+    assert abs(metric['mean_token_f1_answered']-sum(r['token_f1'] for r in answered)/len(answered))<1e-12
+    assert metric['exact_match_zero_token_f1_ge_0_5']==sum(not r['correct'] and r['token_f1']>=.5 for r in held)
+    assert metric['exact_match_zero_token_f1_ge_0_8']==sum(not r['correct'] and r['token_f1']>=.8 for r in held)
+    print(json.dumps({'verified_records':len(rows),'heldout':len(held),'passing_policies':sum(p['threshold'] is not None for p in policies),'em_zero_f1_at_least_0_5':metric['exact_match_zero_token_f1_ge_0_5']}))
 
 
 if __name__=='__main__':

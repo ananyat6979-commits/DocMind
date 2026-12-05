@@ -30,7 +30,18 @@ def analyze(directory,source,allow_download=False):
         p=rng.choice(positive,len(positive),replace=True);n=rng.choice(negative,len(negative),replace=True)
         differences.append(auc(values['token_confidence'][p],values['token_confidence'][n])-auc(values['verification_score'][p],values['verification_score'][n]))
     paired={s:auc(v[positive],v[negative]) for s,v in values.items()}
-    return {'reference_validation':'All 256 public predictions rescored against the pinned public dataset; exact-match and token-F1 agree. No human labels inferred.','source_sha256':SOURCE_SHA,
+    heldout=[r for r in records if r['split']=='heldout']
+    answered=[r for r in heldout if not r['abstained']]
+    metric_sensitivity={
+        'requested':len(heldout),
+        'answered':len(answered),
+        'mean_exact_match':sum(bool(r['correct']) for r in heldout)/len(heldout),
+        'mean_token_f1':sum(r['token_f1'] for r in heldout)/len(heldout),
+        'mean_token_f1_answered':sum(r['token_f1'] for r in answered)/len(answered),
+        'exact_match_zero_token_f1_ge_0_5':sum(not r['correct'] and r['token_f1']>=.5 for r in heldout),
+        'exact_match_zero_token_f1_ge_0_8':sum(not r['correct'] and r['token_f1']>=.8 for r in heldout),
+        'scope':'Descriptive fixed held-out benchmark metric sensitivity. Token overlap is not factual correctness and no release policy was selected from token F1.'}
+    return {'reference_validation':'All 256 public predictions rescored against the pinned public dataset; exact-match and token-F1 agree. No human labels inferred.','heldout_metric_sensitivity':metric_sensitivity,'source_sha256':SOURCE_SHA,
         'article_title_diagnostic':statistics,'article_title_scope':'Post-hoc source-title coverage only. Does not check which supporting sentence survived the 384-token evidence cap or whether a complete multi-hop answer is derivable.',
         'paired_ranking_common_rows':{'n':len(common),'auroc':paired,'token_minus_verifier':paired['token_confidence']-paired['verification_score'],
             'stratified_paired_bootstrap95_nominal':np.percentile(differences,[2.5,97.5]).tolist(),'seed':7,'resamples':2000,'scope':'Exploratory comparison on identical candidate answers with both scores; no held-out threshold selection'}}

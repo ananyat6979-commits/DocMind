@@ -48,5 +48,15 @@
     "seed": 7,
     "resamples": 2000,
     "scope": "Exploratory comparison on identical candidate answers with both scores; no held-out threshold selection"
+  },
+  "heldout_metric_sensitivity": {
+    "requested": 128,
+    "answered": 121,
+    "mean_exact_match": 0.28125,
+    "mean_token_f1": 0.41438249378483366,
+    "mean_token_f1_answered": 0.43835503474759263,
+    "exact_match_zero_token_f1_ge_0_5": 16,
+    "exact_match_zero_token_f1_ge_0_8": 2,
+    "scope": "Descriptive fixed held-out benchmark metric sensitivity. Token overlap is not factual correctness and no release policy was selected from token F1."
   }
 }
