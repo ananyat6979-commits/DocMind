@@ -7,7 +7,7 @@ from docmind.config import CONFIG
 from docmind.models import AgentResponse
 from docmind.review.policy import _audit_hit, _language_neutral_number
 
-VERSION = "cited-draft-v3"
+VERSION = "cited-draft-v4"
 _COMPLETE = re.compile(
     r"\b(?:list of all|complete list|in total|never mentions|no mention|entire document|all occurrences|exhaustive|comprehensive summary)\b",
     re.I,

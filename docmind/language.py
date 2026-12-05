@@ -5,7 +5,7 @@ import unicodedata
 from functools import lru_cache
 from typing import Any
 
-VERSION = "language-v4"
+VERSION = "language-v5"
 _ROMAN_HINDI = frozenset(
     "kya hai hain nahi nahin kaise kitna kitni chahiye hoga mujhe iska uska karna batao".split()
 )
@@ -179,13 +179,17 @@ def short_foreign_prose(text: str) -> bool:
 
 
 def document_language(units) -> dict[str, Any]:
-    """Weight readable prose, never a caller-supplied language permission."""
+    """Weight readable prose and corroborate pooled text before English fallback."""
     weights: dict[str, int] = {}
+    readable_prose = []
     for unit in units:
         if unit.metadata.get("extraction_quality", {}).get("quarantined"):
             continue
         prose = re.sub(r"```.*?```", " ", unit.content, flags=re.S)
         count = sum(c.isalpha() for c in prose)
+        if not count:
+            continue
+        readable_prose.append(prose)
         hint = language_info(prose)
         code = hint.get("language", "und")
         weights[code] = weights.get(code, 0) + count
@@ -193,20 +197,36 @@ def document_language(units) -> dict[str, Any]:
     best = max(weights, key=lambda key: weights[key]) if weights else "und"
     fraction = weights.get(best, 0) / total if total else 0.0
     language = best if best != "und" and fraction >= 0.8 and total >= 40 else "und"
-    # A strict English majority needs independent pooled-prose corroboration.
-    # Caller hints and unidentified mass alone never establish English support.
-    english_fraction = weights.get("en", 0) / total if total else 0
-    if language == "und" and english_fraction > 0.5:
-        prose = " ".join(
-            u.content
-            for u in units
-            if not u.metadata.get("extraction_quality", {}).get("quarantined")
+    english_fraction = weights.get("en", 0) / total if total else 0.0
+    unknown_fraction = weights.get("und", 0) / total if total else 0.0
+    detected_foreign = any(
+        code not in ("en", "und") and count > 0 for code, count in weights.items()
+    )
+    detection_method = "unit_weighted"
+
+    # Short sections can all be individually unclassified even when their
+    # pooled readable prose is clear English. A recognized English majority
+    # can use pooled corroboration. Otherwise, pool only almost-entirely
+    # unknown text with no confidently detected foreign units.
+    should_corroborate = (
+        language == "und"
+        and total >= 40
+        and (
+            english_fraction > 0.5
+            or (unknown_fraction >= 0.8 and not detected_foreign)
         )
-        if _english_corroborated(prose):
+    )
+    if should_corroborate:
+        pooled_sample = detection_sample(" ".join(readable_prose))
+        if _english_corroborated(pooled_sample):
             language = "en"
+            fraction = english_fraction
+            detection_method = "pooled_english_corroboration"
+
     return {
         "language": language,
         "fraction": fraction,
         "prose_letters": total,
         "version": VERSION,
+        "detection_method": detection_method,
     }

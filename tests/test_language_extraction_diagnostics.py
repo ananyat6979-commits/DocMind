@@ -1,3 +1,6 @@
+from types import SimpleNamespace
+
+import docmind.language as language
 from docmind.language import detection_sample, language_info
 from docmind.ingestion.quality import extraction_quality
 
@@ -36,3 +39,115 @@ def test_detached_devanagari_signs_are_quarantined():
         assert quality["status"] == "uncertain_or_mixed"
         assert "suspicious_combining_sequence" in quality["flags"]
         assert quality["quarantined"]
+
+
+
+def test_document_language_pools_short_english_units(monkeypatch):
+    passages = (
+        "The limit is 300.",
+        "Operators must check.",
+        "Review within startup.",
+        "What is the threshold?",
+    )
+    monkeypatch.setattr(
+        language,
+        "language_info",
+        lambda text: {"language": "und", "confidence": 0.0, "flags": ["short_text"]},
+    )
+
+    class EnglishDetector:
+        def compute_language_confidence_values(self, text):
+            english = SimpleNamespace(
+                iso_code_639_1=SimpleNamespace(name="EN")
+            )
+            french = SimpleNamespace(
+                iso_code_639_1=SimpleNamespace(name="FR")
+            )
+            return [
+                SimpleNamespace(language=english, value=0.97),
+                SimpleNamespace(language=french, value=0.02),
+            ]
+
+    monkeypatch.setattr(
+        language, "_english_context_detector", lambda: EnglishDetector()
+    )
+    units = [SimpleNamespace(content=text, metadata={}) for text in passages]
+
+    result = language.document_language(units)
+
+    assert result["language"] == "en"
+    assert result["detection_method"] == "pooled_english_corroboration"
+    assert result["fraction"] == 0.0
+    assert result["prose_letters"] == sum(
+        sum(char.isalpha() for char in text) for text in passages
+    )
+
+
+def test_pooled_fallback_does_not_guess_french_as_english(monkeypatch):
+    passages = (
+        "Deux secondes.",
+        "La température reste stable.",
+        "Le protocole définit la mesure.",
+        "Cette valeur dépend de la procédure.",
+    )
+    monkeypatch.setattr(
+        language,
+        "language_info",
+        lambda text: {"language": "und", "confidence": 0.0, "flags": ["short_text"]},
+    )
+    units = [SimpleNamespace(content=text, metadata={}) for text in passages]
+
+    result = language.document_language(units)
+
+    assert result["language"] == "und"
+    assert result["detection_method"] == "unit_weighted"
+
+
+def test_pooled_fallback_keeps_detected_foreign_units_as_veto(monkeypatch):
+    english_marked_fragments = (
+        "The valve is clear.",
+        "Operators must check.",
+        "Review within startup.",
+        "What is the threshold?",
+    )
+    french_unit = "La procédure détaillée définit la température maximale."
+    undetermined_units = english_marked_fragments * 4
+
+    def detect(text):
+        if text == french_unit:
+            return {"language": "fr", "confidence": 0.99}
+        return {"language": "und", "confidence": 0.0}
+
+    monkeypatch.setattr(language, "language_info", detect)
+
+    class EnglishDetector:
+        calls = 0
+
+        def compute_language_confidence_values(self, text):
+            self.calls += 1
+            english = SimpleNamespace(
+                iso_code_639_1=SimpleNamespace(name="EN")
+            )
+            french = SimpleNamespace(
+                iso_code_639_1=SimpleNamespace(name="FR")
+            )
+            return [
+                SimpleNamespace(language=english, value=0.97),
+                SimpleNamespace(language=french, value=0.02),
+            ]
+
+    detector = EnglishDetector()
+    monkeypatch.setattr(language, "_english_context_detector", lambda: detector)
+    units = [
+        *(
+            SimpleNamespace(content=text, metadata={})
+            for text in undetermined_units
+        ),
+        SimpleNamespace(content=french_unit, metadata={}),
+    ]
+
+    result = language.document_language(units)
+
+    assert result["language"] == "und"
+    assert result["detection_method"] == "unit_weighted"
+    assert detector.calls == 0

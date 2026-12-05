@@ -14,7 +14,7 @@ def test_possessive_apostrophes_are_not_sentence_delimiters():
     assert detection_sample(text) == text
 
 
-def test_cached_v3_metadata_requires_explicit_reprocessing_to_refresh(
+def test_cached_v4_metadata_requires_explicit_reprocessing_to_refresh(
     make_file, monkeypatch
 ):
     from docmind import language
@@ -26,7 +26,7 @@ def test_cached_v3_metadata_requires_explicit_reprocessing_to_refresh(
         "language_info",
         lambda text: {"language": "en", "version": language.VERSION},
     )
-    monkeypatch.setattr(language, "VERSION", "language-v3")
+    monkeypatch.setattr(language, "VERSION", "language-v4")
     store = CorpusStore()
     path = make_file(
         "cached-language.txt",
@@ -35,18 +35,18 @@ def test_cached_v3_metadata_requires_explicit_reprocessing_to_refresh(
     first = ingest(path, store=store)
     file_id = first.file_ids[0]
     old_chunks, _ = store.load_corpus([file_id])
-    monkeypatch.setattr(language, "VERSION", "language-v4")
+    monkeypatch.setattr(language, "VERSION", "language-v5")
     assert ingest(path, store=store).files[0].status == "cached"
     assert (
         store.get_document(file_id)["lineage"]["preprocessing"]["language"]
-        == "language-v3"
+        == "language-v4"
     )
     cached_chunks, _ = store.load_corpus([file_id])
     assert [c.chunk_id for c in cached_chunks] == [c.chunk_id for c in old_chunks]
     ingest(path, store=store, rebuild_index=True)
     assert (
         store.get_document(file_id)["lineage"]["preprocessing"]["language"]
-        == "language-v4"
+        == "language-v5"
     )
     new_chunks, _ = store.load_corpus([file_id])
     assert [c.content for c in new_chunks] == [c.content for c in old_chunks]
