@@ -92,3 +92,5 @@ reports/release_review/
 .kaggle-english-gguf-cpu/
 
 .kaggle-paired-abstention-t4/
+
+.kaggle-adaptive-retrieval/
