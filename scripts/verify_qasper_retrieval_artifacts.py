@@ -6,13 +6,11 @@ import json
 import math
 from pathlib import Path
 import re
-import sys
-
-ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT))
 
 from scripts.qasper_retrieval import ARCHIVE_SHA256, K
 from scripts.score_english_reader_cpu import article_interval
+
+ROOT = Path(__file__).resolve().parents[1]
 
 ARMS = ("document_order", "bm25", "bm25_with_headers")
 METRICS = ("recall", "ndcg")
