@@ -40,6 +40,9 @@ jobs:
       - name: Verify published benchmark records
         run: python scripts/verify_benchmark_reports.py
 
+      - name: Verify QASPER ranking artifacts
+        run: python scripts/verify_qasper_retrieval_artifacts.py
+
       - name: Verify current-reader synthetic robustness records
         run: python scripts/verify_current_reader_robustness.py reports/releases/r2/current_reader_t4
 
