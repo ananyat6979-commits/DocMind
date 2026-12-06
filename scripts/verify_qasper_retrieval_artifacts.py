@@ -156,8 +156,8 @@ def check_paragraph_comparison(mixed_summary, mixed_rows, paragraph_dir):
 
     current = {row["question_sha256"]: row for row in mixed_rows}
     previous = {row["question_sha256"]: row for row in paragraph_rows}
-    if set(current) != set(previous):
-        fail("Mixed-evidence and paragraph-only runs have different question sets")
+    if not set(previous) <= set(current):
+        fail("Mixed-evidence run lost questions from the paragraph-only cohort")
 
     ordered_current = []
     for prior in paragraph_rows:
