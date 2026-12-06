@@ -58,15 +58,20 @@ def metric(row, arm, k):
     }
 
 
+def paragraph_count(row):
+    return row.get("candidate_paragraphs", row.get("paragraph_candidates"))
+
+
 def validate_rankings(summary, rows):
     k = summary["k"]
     for row in rows:
         for name in ("article_sha256", "question_sha256"):
             if not HASH.fullmatch(row.get(name, "")):
                 fail(f"Invalid {name} in numeric records")
-        candidate_count = row["candidate_paragraphs"] + row.get(
-            "figure_table_caption_candidates", 0
-        )
+        paragraphs = paragraph_count(row)
+        if not isinstance(paragraphs, int) or paragraphs < 1:
+            fail("Invalid paragraph candidate count")
+        candidate_count = paragraphs + row.get("figure_table_caption_candidates", 0)
         gold = row.get("gold_candidate_indices", row.get("gold_paragraph_indices"))
         if not isinstance(gold, list) or not gold:
             fail("Gold evidence indices must be a nonempty list")
@@ -159,7 +164,7 @@ def check_paragraph_comparison(mixed_summary, mixed_rows, paragraph_dir):
         row = current[prior["question_sha256"]]
         if row["article_sha256"] != prior["article_sha256"]:
             fail("Article identity changed between the two reports")
-        if row["candidate_paragraphs"] != prior["candidate_paragraphs"]:
+        if paragraph_count(row) != prior["candidate_paragraphs"]:
             fail("Paragraph candidate count changed between the two reports")
         if row["gold_candidate_indices"] != prior["gold_paragraph_indices"]:
             fail("Gold paragraph identities changed between the two reports")
