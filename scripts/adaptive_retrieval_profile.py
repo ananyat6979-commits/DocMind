@@ -218,6 +218,31 @@ def finalize(out):
     write(out / "numeric_records.json", [{k: v for k, v in row.items() if k not in private_keys} for row in records])
 
 
+def record_failed_run(out, started, verified_free_gpu_seconds, error):
+    elapsed = time.time() - started
+    if not (out / "compute_usage.json").exists():
+        write(
+            out / "compute_usage.json",
+            {
+                "elapsed_wall_seconds_including_setup": elapsed,
+                "charged_gpu_seconds_two_devices": int(elapsed * 2 + 0.999),
+                "verified_free_gpu_seconds_ceiling": verified_free_gpu_seconds,
+                "paid_compute": False,
+                "session_ceiling_seconds": min(4800, verified_free_gpu_seconds // 2),
+                "status": "incomplete",
+            },
+        )
+    write(
+        out / "run_failure.json",
+        {
+            "status": "incomplete",
+            "error_type": type(error).__name__,
+            "elapsed_wall_seconds": elapsed,
+        },
+    )
+    finalize(out)
+
+
 def prepare(source, out):
     manifest = prepare_pool(source, out)
     manifest.update(
@@ -491,4 +516,11 @@ if __name__ == "__main__":
         if not args.prepare_only:
             if args.verified_free_gpu_seconds is None:
                 parser.error("A verified free-compute budget is required for inference")
-            run(out, args.verified_free_gpu_seconds)
+            started = time.time()
+            try:
+                run(out, args.verified_free_gpu_seconds)
+            except Exception as exc:
+                record_failed_run(
+                    out, started, args.verified_free_gpu_seconds, exc
+                )
+                raise

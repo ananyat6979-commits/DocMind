@@ -1,6 +1,14 @@
+import json
+from time import time
+
 import numpy as np
 
-from scripts.adaptive_retrieval_profile import CandidateRetriever, freeze_adaptive_design, summarize
+from scripts.adaptive_retrieval_profile import (
+    CandidateRetriever,
+    freeze_adaptive_design,
+    record_failed_run,
+    summarize,
+)
 from docmind.models import Chunk, SearchResult
 
 
@@ -90,3 +98,18 @@ def test_adaptive_summary_keeps_unserved_rows_in_paired_denominator():
     assert result["arms"]["adaptive"]["requested_exact_match"] == 0.2
     assert result["arms"]["adaptive"]["statuses"] == {"completed": 1, "unserved": 4}
     assert result["completed_pairs"] == 1
+
+
+def test_failed_pilot_writes_unmeasured_status_and_compute_accounting(tmp_path):
+    record_failed_run(tmp_path, time() - 2.0, 900, RuntimeError("pilot failure"))
+
+    summary = json.loads((tmp_path / "summary.json").read_text(encoding="utf-8"))
+    usage = json.loads((tmp_path / "compute_usage.json").read_text(encoding="utf-8"))
+    failure = json.loads((tmp_path / "run_failure.json").read_text(encoding="utf-8"))
+
+    assert summary["status"] == "unmeasured; timing pilot did not freeze a cohort"
+    assert usage["paid_compute"] is False
+    assert usage["verified_free_gpu_seconds_ceiling"] == 900
+    assert usage["charged_gpu_seconds_two_devices"] >= 4
+    assert failure["status"] == "incomplete"
+    assert failure["error_type"] == "RuntimeError"
