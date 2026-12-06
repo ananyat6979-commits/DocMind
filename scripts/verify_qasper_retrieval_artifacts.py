@@ -185,8 +185,8 @@ def check_paragraph_comparison(mixed_summary, mixed_rows, paragraph_dir):
                 metric(row, arm, mixed_summary["k"])[name] for row in ordered_current
             ]
             delta_values = [
-                right - left
-                for left, right in zip(current_values, old_values, strict=True)
+                current - previous
+                for current, previous in zip(current_values, old_values, strict=True)
             ]
             stored = comparison["metrics"][arm][name]
             checks = (
