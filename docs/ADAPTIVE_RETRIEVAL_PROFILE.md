@@ -2,7 +2,7 @@
 
 ## Status
 
-The comparison is implemented and has not been run. There are no measured adaptive-retrieval results yet. The frozen-evidence result in the core report used one call in each arm, so it cannot support a conclusion about adaptive retrieval.
+The first free T4 attempt stopped during dependency imports before any reader calls. The comparison remains unmeasured. See the [attempt record](../reports/releases/adaptive-retrieval/README.md). The frozen-evidence result in the core report used one call in each arm, so it cannot support a conclusion about adaptive retrieval.
 
 ## Question and scope
 
@@ -23,9 +23,13 @@ This is a cost and quality diagnostic on a small public-reference sample. It is 
 
 ## Free-compute procedure
 
-Run from the repository root in a Linux CUDA 13.0 environment. Use the hash-locked CUDA environment described in [locks/README.md](../locks/README.md):
+Run from the repository root in a fresh Python 3.13 environment on Linux with CUDA 13.0. Create the environment without system site packages. The notebook image can contain optional packages such as TorchVision that are incompatible with the project's locked PyTorch build. Install the hash-locked dependencies described in [locks/README.md](../locks/README.md):
 
-    pip install --require-hashes -r locks/cuda-linux-py313.txt --extra-index-url https://download.pytorch.org/whl/cu130
+    python3.13 -m venv .venv-adaptive
+    .venv-adaptive/bin/python -m pip install --require-hashes -r locks/cuda-linux-py313.txt --extra-index-url https://download.pytorch.org/whl/cu130
+    .venv-adaptive/bin/python -c 'from transformers import PreTrainedModel; from sentence_transformers import SentenceTransformer'
+
+Preflight these imports on CPU. Stage the pinned model snapshots and source data before allocating GPUs when the provider supports mounting cached outputs. Shared question preparation is performed once per scheduled pair on the same initial evidence. The timing pilot includes that work and the runner reports its total separately.
 
 Obtain the exact source parquet described above. Before starting, verify the free GPU allocation still available in the notebook account. The budget argument is an operator-supplied ceiling, not an account meter. The runner charges two allocated devices and rejects values above 3000 GPU-seconds.
 
@@ -35,7 +39,7 @@ Example, only when at least 1800 free GPU-seconds are confirmed:
 
 The example grants a 900-second wall ceiling because two devices are charged. The runner requires at least 180 wall seconds for setup and the pilot. It also respects `DOCMIND_EVAL_DEADLINE_UNIX` when set. Model loading and other synchronous setup cannot be forcibly interrupted mid-operation, so the configured ceiling is a conservative guard rather than a hard operating-system kill boundary.
 
-Use a new output folder for every run. The output directory is git-ignored. Keep `private/pool.json`, `private/records.json` and `private/pilot_records.json` private. The script writes a numeric summary and ranking records with answer and source text fields removed. Inspect those files before sharing them.
+Use a new output folder for every run. The output directory is git-ignored. Keep `private/pool.json`, `private/records.json` and `private/pilot_records.json` private. The script writes a numeric summary and per-arm records with answer and source text fields removed. The summary distinguishes recorded pairs, jointly completed pairs, follow-up searches and questions for which the search found new evidence. Inspect those files before sharing them.
 
 If the timing pilot fails or does not leave enough budget to freeze a cohort, the summary explicitly reports that the study is unmeasured. Do not rerun failures or choose a new cohort after seeing evaluation outcomes. Preserve the entire output directory for a reproducible result.
 

@@ -1,0 +1,21 @@
+{
+  "prior_cumulative_gpu_seconds": 19680,
+  "setup_failure": {
+    "provider": "Kaggle",
+    "allocated_devices": 2,
+    "accelerator": "NvidiaTeslaT4",
+    "wall_timeout_seconds": 840,
+    "last_provider_log_seconds": 257.982228205,
+    "conservative_wall_debit_seconds": 300,
+    "charged_gpu_seconds": 600,
+    "reader_calls": 0,
+    "observed_gpu_account_hours_used": 0.07,
+    "status": "environment_import_failure"
+  },
+  "cumulative_gpu_seconds": 20280,
+  "active_reserved_gpu_seconds": 0,
+  "project_cap_gpu_seconds": 21600,
+  "remaining_gpu_seconds": 1320,
+  "paid_compute": false,
+  "hosted_calls": 0
+}

@@ -98,6 +98,15 @@ def test_adaptive_summary_keeps_unserved_rows_in_paired_denominator():
     assert result["arms"]["adaptive"]["requested_exact_match"] == 0.2
     assert result["arms"]["adaptive"]["statuses"] == {"completed": 1, "unserved": 4}
     assert result["completed_pairs"] == 1
+    assert result["paired_completed_exact_match_difference_adaptive_minus_single"] == 1.0
+
+    records[0]["status"] = "format_failure"
+    result = summarize(design, records)
+    assert result["recorded_pairs"] == 1
+    assert result["completed_pairs"] == 0
+    assert result["status"] == "unmeasured; no completed pairs"
+    assert result["paired_completed_exact_match_difference_adaptive_minus_single"] is None
+    assert result["arms"]["adaptive"]["requested_exact_match"] == 0.2
 
 
 def test_failed_pilot_writes_unmeasured_status_and_compute_accounting(tmp_path):

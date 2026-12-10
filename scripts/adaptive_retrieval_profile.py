@@ -1,6 +1,5 @@
 """Bounded local comparison of single-call and adaptive retrieval."""
 import argparse
-import gc
 import hashlib
 import json
 import math
@@ -167,6 +166,10 @@ def summarize(design, records):
             "truncations": sum(bool(row.get("truncated")) for row in rows),
             "calls": calls,
             "mean_calls_per_requested": calls / len(rows) if rows else None,
+            "followup_searches": sum(row.get("followup_searches", 0) for row in rows),
+            "questions_with_new_evidence": sum(
+                row.get("new_unique_chunks", 0) > 0 for row in rows
+            ),
             "tokens_on_measured_attempts": tokens,
             "tokens_per_correct": tokens / correct if tokens is not None and correct else None,
             "elapsed_seconds_on_measured_attempts": elapsed,
@@ -176,23 +179,41 @@ def summarize(design, records):
     interval = None
     if len(differences):
         rng = np.random.default_rng(7)
-        samples = np.asarray(
-            [rng.choice(differences, size=len(differences), replace=True).mean() for _ in range(4000)]
-        )
+        samples = rng.choice(
+            differences, size=(4000, len(differences)), replace=True
+        ).mean(axis=1)
         interval = [float(np.quantile(samples, 0.025)), float(np.quantile(samples, 0.975))]
     initial_hashes = {}
     for row in records:
         initial_hashes.setdefault(row["id"], set()).add(row["initial_evidence_sha256"])
     if any(len(values) != 1 for values in initial_hashes.values()):
         raise ValueError("Paired arms did not receive identical initial evidence")
+    recorded_pairs = [
+        [lookup[(row["id"], arm)] for arm in ("single", "adaptive")]
+        for row in requested
+        if all((row["id"], arm) in lookup for arm in ("single", "adaptive"))
+    ]
+    completed_pairs = [
+        (single, adaptive)
+        for single, adaptive in recorded_pairs
+        if single["status"] == adaptive["status"] == "completed"
+    ]
     return {
+        "status": (
+            "measured" if completed_pairs else
+            "unmeasured; no completed pairs" if requested else
+            "unmeasured; timing pilot left no evaluation budget"
+        ),
         "scope": design["scope"],
         "cohort_sha256": design["cohort_sha256"],
         "question_mix": design["question_mix"],
         "requested_questions": len(requested),
-        "completed_pairs": sum(
-            all((row["id"], arm) in lookup for arm in ("single", "adaptive"))
-            for row in requested
+        "recorded_pairs": len(recorded_pairs),
+        "completed_pairs": len(completed_pairs),
+        "paired_completed_exact_match_difference_adaptive_minus_single": (
+            sum(adaptive["exact_match"] - single["exact_match"]
+                for single, adaptive in completed_pairs) / len(completed_pairs)
+            if completed_pairs else None
         ),
         "arms": arms,
         "paired_requested_exact_match_difference_adaptive_minus_single": (
@@ -292,10 +313,25 @@ def run(out, verified_free_gpu_seconds):
         revision="614241f622f53c4eeff9890bdc4f31cfecc418b3",
         device="cuda:0",
     )
-    prepared = {}
-    for item in pool:
-        if time.time() > deadline - 180:
-            raise TimeoutError("Setup exhausted the verified free-compute reservation")
+    reader = LocalReader(max_input_tokens=8192, max_new_tokens=512)
+    actual_dtype = str(next(reader.model.parameters()).dtype)
+    reader_info = {
+        **reader.identity,
+        "actual_dtype": actual_dtype,
+        "gpu": torch.cuda.get_device_name(0),
+        "allocated_device_count": torch.cuda.device_count(),
+        "cuda": torch.version.cuda,
+        "embedding_device": "cuda:0",
+    }
+    write(out / "reader_identity.json", reader_info)
+    if actual_dtype != "torch.float16" or reader_info["attention"] != "sdpa":
+        raise ValueError("The pinned FP16 SDPA profile did not initialize as specified")
+
+    shared_preparation_seconds = 0.0
+
+    def prepare_question(item):
+        nonlocal shared_preparation_seconds
+        started = time.monotonic()
         groups = {}
         for title, text in zip(item["titles"], item["texts"]):
             groups.setdefault(title, [])
@@ -307,27 +343,8 @@ def run(out, verified_free_gpu_seconds):
             ["query: " + item["question"]], normalize_embeddings=True
         )[0]
         order = np.argsort(-(vectors @ query_vector), kind="stable")[:5].tolist()
-        prepared[item["id"]] = {"texts": texts, "vectors": vectors, "initial_order": order, "query_vector": query_vector}
-    embedder.to("cpu")
-    gc.collect()
-    torch.cuda.empty_cache()
-    reader = LocalReader(max_input_tokens=8192, max_new_tokens=512)
-    actual_dtype = str(next(reader.model.parameters()).dtype)
-    reader_info = {
-        **reader.identity,
-        "actual_dtype": actual_dtype,
-        "gpu": torch.cuda.get_device_name(0),
-        "allocated_device_count": torch.cuda.device_count(),
-        "cuda": torch.version.cuda,
-    }
-    write(out / "reader_identity.json", reader_info)
-    if actual_dtype != "torch.float16" or reader_info["attention"] != "sdpa":
-        raise ValueError("The pinned FP16 SDPA profile did not initialize as specified")
-
-    for item in pool:
-        entry = prepared[item["id"]]
         results = []
-        for index, text in enumerate(entry["texts"]):
+        for index, text in enumerate(texts):
             content = reader.tokenizer.decode(
                 reader.tokenizer.encode(text, add_special_tokens=False)[:384]
             )
@@ -348,19 +365,13 @@ def run(out, verified_free_gpu_seconds):
                 },
             )
             results.append(SearchResult(chunk, 0.0, "dense"))
-        entry["results"] = results
+        shared_preparation_seconds += time.monotonic() - started
+        return vectors, results, order, query_vector
 
-    def one(item, arm, pilot=False):
+    def one(item, arm, prepared, pilot=False):
         start = time.monotonic()
         call_start = len(reader.call_records)
-        entry = prepared[item["id"]]
-        retriever = CandidateRetriever(
-            entry["vectors"],
-            entry["results"],
-            entry["initial_order"],
-            entry["query_vector"],
-            embedder,
-        )
+        retriever = CandidateRetriever(*prepared, embedder)
         initial = retriever.initial_results()
         initial_hash = digest([(r.chunk.chunk_id, r.chunk.content) for r in initial])
         record = {
@@ -410,6 +421,7 @@ def run(out, verified_free_gpu_seconds):
                     {"query": q, "chunk_ids": ids}
                     for q, ids in zip(retriever.queries, retriever.retrieved_ids)
                 ],
+                followup_searches=max(0, retriever.search_calls - 1),
                 new_unique_chunks=max(
                     0,
                     len({cid for ids in retriever.retrieved_ids for cid in ids})
@@ -440,9 +452,13 @@ def run(out, verified_free_gpu_seconds):
         timings = []
         for index, identifier in enumerate(identifiers):
             started = time.monotonic()
+            if time.time() >= deadline - 20:
+                raise TimeoutError("The timing pilot reached its compute deadline")
+            item = by_id[identifier]
+            prepared = prepare_question(item)
             arms = ("single", "adaptive") if index % 2 == 0 else ("adaptive", "single")
             for arm in arms:
-                records.append(one(by_id[identifier], arm, pilot=True))
+                records.append(one(item, arm, prepared, pilot=True))
             write(out / "private" / "pilot_records.json", records)
             pair = records[-2:]
             if any(row["status"] in ("error", "unserved") or row["numerical_failure"] for row in pair):
@@ -469,9 +485,12 @@ def run(out, verified_free_gpu_seconds):
     records = []
     write(out / "private" / "records.json", records)
     for question in design["rows"]:
+        if time.time() >= deadline - 20:
+            break
         item = by_id[question["id"]]
+        prepared = prepare_question(item)
         for arm in question["order"]:
-            record = one(item, arm)
+            record = one(item, arm, prepared)
             records.append(record)
             write(out / "private" / "records.json", records)
             finalize(out)
@@ -489,6 +508,7 @@ def run(out, verified_free_gpu_seconds):
             "paid_compute": False,
             "allocated_devices": [torch.cuda.get_device_name(i) for i in range(torch.cuda.device_count())],
             "session_ceiling_seconds": session_ceiling,
+            "shared_question_preparation_seconds": shared_preparation_seconds,
         },
     )
     write(out / "memory.json", {"peak_allocated_device0_bytes": torch.cuda.max_memory_allocated(0)})
