@@ -11,3 +11,13 @@ The generation run finished in 535.1 seconds and was charged 540 seconds of free
 The pilot establishes completion on these supplied pages. It leaves retrieved-context answer quality, human claim support, and an English/Hindi benchmark comparison open. The blinded review packet and raw outputs remain private.
 
 [Numeric diagnostics](pilot_counts.json) | [Pinned runtime design](../r13/design.json)
+
+## Review export
+
+The private packet separates the source pass from candidate review. Validate the export before reporting human labels.
+
+```text
+python -m scripts.analyze_hindi_pilot_review --packet <private-html> --linkage <private-linkage-json> --labels <private-export-json>
+```
+
+The validator checks the packet and source identities, the frozen question and claim inventory, the required source pass and the 20-minute session limit. It reports saved answers and claim judgments against their respective denominators. Unfinished entries stay unreviewed. It emits aggregate counts, elapsed time and checksums. Keep the packet, linkage and reviewer export outside Git.
