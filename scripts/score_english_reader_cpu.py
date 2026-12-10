@@ -1,10 +1,13 @@
 """Score explicit reader decisions without rewarding failed or blank outputs."""
 
 from collections import Counter
+from functools import lru_cache
 import hashlib
 import random
 import re
 import string
+
+import numpy as np
 
 from scripts.analyze_independent_review import percentile
 
@@ -73,6 +76,22 @@ def interval(values):
     }
 
 
+_ARTICLE_RESAMPLES = 2000
+
+
+@lru_cache(maxsize=4)
+def _article_draws(cluster_count):
+    rng = random.Random(19)
+    draw_count = _ARTICLE_RESAMPLES * cluster_count
+    draws = np.fromiter(
+        (rng.randrange(cluster_count) for _ in range(draw_count)),
+        dtype=np.intp,
+        count=draw_count,
+    ).reshape(_ARTICLE_RESAMPLES, cluster_count)
+    draws.setflags(write=False)
+    return draws
+
+
 def article_interval(rows, values):
     groups = {}
     for row, value in zip(rows, values):
@@ -86,11 +105,18 @@ def article_interval(rows, values):
             "status": "Fewer than ten articles; no cluster interval",
         }
     clusters = list(groups.values())
-    rng = random.Random(19)
-    means = []
-    for _ in range(2000):
-        sample = [v for _ in clusters for v in clusters[rng.randrange(len(clusters))]]
-        means.append(sum(sample) / len(sample))
+    cluster_count = len(clusters)
+    totals = np.array([sum(cluster) for cluster in clusters], dtype=float)
+    counts = np.array([len(cluster) for cluster in clusters])
+    if cluster_count <= 1024:
+        draws = _article_draws(cluster_count)
+        means = (totals[draws].sum(axis=1) / counts[draws].sum(axis=1)).tolist()
+    else:
+        rng = random.Random(19)
+        means = []
+        for _ in range(_ARTICLE_RESAMPLES):
+            draws = [rng.randrange(cluster_count) for _ in clusters]
+            means.append(float(totals[draws].sum() / counts[draws].sum()))
     return {
         "ci95": [percentile(means, 0.025), percentile(means, 0.975)],
         "article_clusters": len(groups),
