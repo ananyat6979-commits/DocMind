@@ -6,8 +6,12 @@ The provider log reached about 258 elapsed seconds. Rounding up to five wall-clo
 
 The [protocol](../../../docs/ADAPTIVE_RETRIEVAL_PROFILE.md) uses the locked dependencies in a fresh environment without system site packages. The earlier [ledger](../r12/compute_ledger.json) is preserved.
 
-## Recovery reservation
+## Recovery setup timeout
 
-The isolated CPU preflight completed with the locked package versions and passed a real embedding smoke check. Kaggle accepted a private recovery notebook with that stage mounted. The provider timeout is 660 wall seconds on two T4s, and the project has reserved all 1,320 remaining GPU-seconds. The reservation will be reconciled when the run reaches a terminal state.
+The isolated CPU stage passed its embedding smoke check. The private T4 recovery mounted that stage, then stopped when the pre-inference import and device check exceeded its 55-second timeout. The traceback identifies the timed subprocess. It does not identify which import or device operation consumed the time. The run made zero reader calls and produced no question outcomes.
+
+The launcher ran for 57.398 seconds. The provider log continued to 64.726 seconds, and the provider quota recorded 65.456 seconds. The project charges 240 GPU-seconds by rounding the provider duration up to two wall minutes and counting both allocated devices. The reservation is closed, leaving 1,080 GPU-seconds under the existing cap.
+
+A separate private CPU notebook is preparing a single archive of the staged environment, weights and benchmark input and checking imports after local extraction. This consumes no GPU time. The adaptive comparison remains unmeasured.
 
 [Compute ledger](compute_ledger.json)

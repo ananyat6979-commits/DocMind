@@ -12,23 +12,38 @@
     "observed_gpu_account_hours_used": 0.07,
     "status": "environment_import_failure"
   },
-  "cumulative_gpu_seconds": 20280,
-  "active_reserved_gpu_seconds": 1320,
+  "cumulative_gpu_seconds": 20520,
+  "active_reserved_gpu_seconds": 0,
   "project_cap_gpu_seconds": 21600,
-  "remaining_gpu_seconds": 1320,
+  "remaining_gpu_seconds": 1080,
   "paid_compute": false,
   "hosted_calls": 0,
   "recovery": {
     "provider": "Kaggle",
     "version": 1,
-    "status": "submitted",
+    "status": "setup_timeout_before_inference",
     "allocated_device_limit": 2,
     "accelerator": "NvidiaTeslaT4",
     "wall_timeout_seconds": 660,
     "reserved_gpu_seconds": 1320,
     "runner_commit": "1446bd2bdcb6813bf87883647477c9144bec3a51",
     "cpu_stage_commit": "e5ba86cb51f7367787ff065764320de4ee69afb0",
-    "cuda_lock_sha256": "aa3208ebee10c3216b20098452935467b34758a66a8e92a50bfe3e2d110c8fb9"
+    "cuda_lock_sha256": "aa3208ebee10c3216b20098452935467b34758a66a8e92a50bfe3e2d110c8fb9",
+    "provider_account_gpu_seconds_used": 65.456,
+    "last_provider_log_seconds": 64.725865055,
+    "driver_wall_seconds": 57.398425651,
+    "setup_smoke_timeout_seconds": 55,
+    "charged_gpu_seconds": 240,
+    "reader_calls": 0,
+    "completed_questions": 0
   },
-  "unreserved_gpu_seconds": 0
+  "unreserved_gpu_seconds": 1080,
+  "cpu_archive_preparation": {
+    "provider": "Kaggle",
+    "version": 1,
+    "status": "submitted",
+    "wall_timeout_seconds": 1200,
+    "gpu_seconds": 0,
+    "paid_compute": false
+  }
 }

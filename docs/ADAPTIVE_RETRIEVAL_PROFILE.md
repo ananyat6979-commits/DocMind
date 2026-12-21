@@ -2,7 +2,7 @@
 
 ## Status
 
-The first free T4 attempt stopped during dependency imports before any reader calls. The comparison remains unmeasured. See the [attempt record](../reports/releases/adaptive-retrieval/README.md). The frozen-evidence result in the core report used one call in each arm, so it cannot support a conclusion about adaptive retrieval.
+The first free T4 attempt stopped during dependency imports before any reader calls. The isolated recovery later timed out during its pre-inference dependency and device check. Both attempts produced zero reader calls. The comparison remains unmeasured. See the [attempt record](../reports/releases/adaptive-retrieval/README.md). The frozen-evidence result in the core report used one call in each arm, so it cannot support a conclusion about adaptive retrieval.
 
 ## Question and scope
 
