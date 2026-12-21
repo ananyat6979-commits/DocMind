@@ -71,7 +71,9 @@ The [R6 comparison](../reports/releases/r6/README.md) completed two fixed CPU NL
 
 ## Partial second-review follow-up
 
-The [R7 snapshot](../reports/releases/r7/README.md) matches sixteen completed second-review answers and 33 claim units to identical first-review inputs. Raw agreement is 14/16 answers and 30/33 claims; Cohen's kappa is 0.549 and 0.468, with nominal answer-cluster intervals [0, 1]. Thirteen answers were marked correct by both reviewers and one incorrect by both. Two first-review incorrect answers are disputed: the second reviewer marked one correct and one unclear. Three claim judgments also differ. The initial labels remain immutable and no source adjudication is claimed. One answer and three claim units have no completed second judgment.
+The [R7 snapshot](../reports/releases/r7/README.md) matches sixteen completed second-review answers and 33 claim units to identical first-review inputs. Raw agreement is 14/16 answers and 30/33 claims; Cohen's kappa is 0.549 and 0.468, with nominal answer-cluster intervals [0, 1]. Thirteen answers were marked correct by both reviewers and one incorrect by both. Two first-review incorrect answers are disputed: the second reviewer marked one correct and one unclear. Three claim judgments also differ. The initial labels remain immutable. One answer and three claim units have no completed second judgment.
+
+A later joint source review covered the three cases containing both answer disputes and all three claim disputes. The reviewers agreed on three correct responses and nine supported claims across the rereviewed cases, including every disputed judgment. The separately recorded decisions preserve the independent agreement study. [Joint review report](../reports/releases/r7/SOURCE_ADJUDICATION.md)
 
 The second reviewer self-reported different-person status and no earlier involvement or result exposure. The first reviewer helped confirm questions. This remains a selected seventeen-question cohort, not independent study replication or a validated risk estimate. Ten recorded minutes were charged within the expanded review cap. The separate language-v4 sampler repair preserves the frozen review inputs and does not validate Hindi answers.
 
@@ -120,7 +122,7 @@ On the revised arm, 75% overlap removed four of five unanswerable drafts and six
 
 ## Hindi supplied-page pilot
 
-The five-question quantized CPU pilot completed all requests on three selected Hindi PDF pages. It returned three answers and two abstentions, and the policy held all five. One answer had an invalid citation. Both BM25 variants located all four proposed positive spans at rank one in a separate one-document check. Human correctness and claim support remain unmeasured. See the [pilot protocol and counts](../reports/releases/r14/README.md).
+The five-question quantized CPU pilot completed all requests on three selected Hindi PDF pages. It returned three answers and two abstentions, and the policy held all five. One answer had an invalid citation. Both BM25 variants located all four proposed positive spans at rank one in a separate one-document check. One reviewer judged 4/5 responses correct and 3/3 displayed claims supported. All three pages were rated damaged but usable. The response denominator includes two abstentions. Broader Hindi correctness, claim-extraction recall and release risk remain unmeasured. [Pilot protocol and counts](../reports/releases/r14/README.md)
 
 
 ## Hindi quote location diagnostic

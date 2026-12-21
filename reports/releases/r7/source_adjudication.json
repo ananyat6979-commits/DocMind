@@ -1,0 +1,38 @@
+{
+  "scope": "Joint source adjudication",
+  "participant_mode": "joint",
+  "packet_sha256": "1132d233a6945ef8e184938766b38ff5f27bd83fcb05400393d61c2b5cb16943",
+  "requested_cases": 3,
+  "finished_cases": 3,
+  "unfinished_cases": 0,
+  "recorded_seconds": 299.134,
+  "answer_labels": {
+    "correct": 3
+  },
+  "claim_labels": {
+    "supported": 9
+  },
+  "original_votes_unchanged": true,
+  "independent_new_review": false,
+  "recomputed_independent_agreement": false,
+  "population_false_release_risk": null,
+  "limitations": [
+    "Disagreement-selected cases, no population extrapolation",
+    "Participant presence and active work are self-reported",
+    "Unclear judgments and unfinished cases remain unresolved"
+  ],
+  "budget": {
+    "allowance_seconds": 9600,
+    "charged_before_seconds": 8944.9269,
+    "charged_total_seconds": 9244.0609,
+    "remaining_seconds": 355.9390999999996,
+    "prior_budget_sha256": "6b5074701a2f5cb97d20b490a842cdf9075ce170e1238efae6b49a49b0573e98"
+  },
+  "export_sha256": "502fa28c9add817d3a00090b5717e97f5fcb4cdc1d5c015ec8632177dedf6dac",
+  "original_exports_sha256": {
+    "first-original": "69a21365c1a74d19a21ccb0b82c9c72fde05aaed5bca5a89660c73513ff1220f",
+    "first-changed": "4a664fb26fbcd2bc315b24320cca97f4a05f4c61b20cdba9af5a77e4df80a72a",
+    "second": "bffaad9621b236d10c2e6e0ff922f71ef3b9f498bf165efbaf2b22fba1572085"
+  },
+  "analysis_sha256": "27f1ae83bbbbc302f41784a7bb0c2ee53b8c1154cde977ca34aec7f210400aec"
+}

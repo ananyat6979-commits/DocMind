@@ -1,0 +1,51 @@
+{
+  "scope": "Selected five-question Hindi supplied-page PDF pilot",
+  "packet_sha256": "98a10eea97124339f9c6ae2bcc44451e17c7e60e11045d77612e47dd445ec570",
+  "source_pdf_sha256": "7744DCA0C9759F2C00645A4C052C9BC3F45390178B41A4C4C16285FDDD6C4882",
+  "generation_records_sha256": "94e0c7a101f6c93c3a5b993dc58d1cb39fcdb20580027166bbcec44a1b975d7d",
+  "questions": 5,
+  "pages": 3,
+  "displayed_claims": 3,
+  "source_review": {
+    "saved": 5,
+    "missing": 0,
+    "answerability": {
+      "yes": 4,
+      "no": 1,
+      "unclear": 0
+    }
+  },
+  "candidate_review": {
+    "saved": 5,
+    "missing": 0,
+    "correctness": {
+      "correct": 4,
+      "incorrect": 1,
+      "unclear": 0
+    }
+  },
+  "claim_review": {
+    "saved": 3,
+    "missing": 0,
+    "support": {
+      "supported": 3,
+      "unsupported": 0,
+      "unclear": 0
+    }
+  },
+  "extraction_quality": {
+    "labeled": 3,
+    "missing": 0,
+    "labels": {
+      "faithful": 0,
+      "damaged but usable": 3,
+      "unusable": 0,
+      "uncertain": 0
+    }
+  },
+  "recorded_seconds": 830.359,
+  "attributed_source_seconds": 464.967,
+  "attributed_candidate_seconds": 365.392,
+  "allowance_seconds": 1200,
+  "export_sha256": "c9efe819e2e0cac3e0cb96a939f1e7b3a8f551273f6f1afb064f7fc848117698"
+}
