@@ -41,8 +41,18 @@
   "cpu_archive_preparation": {
     "provider": "Kaggle",
     "version": 1,
-    "status": "submitted",
+    "status": "mounted_archive_timeout",
     "wall_timeout_seconds": 1200,
+    "gpu_seconds": 0,
+    "paid_compute": false,
+    "archive_subprocess_timeout_seconds": 780,
+    "verified_archive": false
+  },
+  "cpu_local_archive": {
+    "provider": "Kaggle",
+    "version": 1,
+    "status": "submitted",
+    "wall_timeout_seconds": 1500,
     "gpu_seconds": 0,
     "paid_compute": false
   }

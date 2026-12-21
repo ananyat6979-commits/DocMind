@@ -12,6 +12,10 @@ The isolated CPU stage passed its embedding smoke check. The private T4 recovery
 
 The launcher ran for 57.398 seconds. The provider log continued to 64.726 seconds, and the provider quota recorded 65.456 seconds. The project charges 240 GPU-seconds by rounding the provider duration up to two wall minutes and counting both allocated devices. The reservation is closed, leaving 1,080 GPU-seconds under the existing cap.
 
-A separate private CPU notebook is preparing a single archive of the staged environment, weights and benchmark input and checking imports after local extraction. This consumes no GPU time. The adaptive comparison remains unmeasured.
+## CPU archive preparation
+
+The first archive job exceeded its 780-second packaging timeout while reading the mounted dependency and model directories. It saved a partial archive without a verification manifest. That output is excluded from GPU recovery.
+
+A second CPU job installs the same frozen dependencies and downloads the same pinned model snapshots directly to local scratch. It packages those files in the same session, hashes the result and checks imports after extracting the dependencies. Both CPU jobs use zero GPU time. The adaptive comparison remains unmeasured.
 
 [Compute ledger](compute_ledger.json)
