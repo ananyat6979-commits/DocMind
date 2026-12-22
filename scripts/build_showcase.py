@@ -15,7 +15,7 @@ def build(out):
     fonts=out/'fonts';fonts.mkdir(exist_ok=True)
     for name in ('hyperlegible-next.woff2','hyperlegible-mono.woff2','OFL.txt'):shutil.copyfile(ROOT/'showcase/fonts'/name,fonts/name)
     target=out/'assets/demo';target.mkdir(parents=True,exist_ok=True)
-    for name in ('ui-4.png','docmind-workflow.gif'):shutil.copyfile(ROOT/'assets/demo'/name,target/name)
+    for name in ('ui-3.png','docmind-workflow.gif'):shutil.copyfile(ROOT/'assets/demo'/name,target/name)
     content={'scope':'Recorded real local-reader outputs on original public synthetic fixtures; not live inference','conditions':{}}
     for key,directory in [('original','quoted_policy_t4'),('complete','quoted_complete_schema_t4')]:
         source=ROOT/'reports/releases/r4'/directory

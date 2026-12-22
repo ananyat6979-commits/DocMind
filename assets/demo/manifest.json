@@ -3,8 +3,8 @@
   "frame_descriptions": [
     "1 / 6  Authenticated document library with synthetic English and Hindi sources",
     "2 / 6  Ask a question over the document library",
-    "3 / 6  A visible draft is explicitly unverified",
-    "4 / 6  Inspect the quoted passage and retrieved source",
+    "3 / 6  A draft, marked unverified, beside the passage it quotes",
+    "4 / 6  Open another passage that was found but not quoted",
     "5 / 6  The unvalidated Hindi answer stays held",
     "6 / 6  Authorized reviewer view; the item is still pending"
   ],
@@ -14,25 +14,25 @@
   "paid_compute": false,
   "embedding_model": "intfloat/multilingual-e5-small",
   "embedding_revision": "614241f622f53c4eeff9890bdc4f31cfecc418b3",
-  "script_sha256": "be74f10021e735eb18109ec140a55f84ef203aa5d4d1f2e3a9123f2cc570640a",
-  "source_commit": "67074b079554ba3f26670702b3de95417740cfd0",
-  "gif_sha256": "4406454e569e93ae192015900e7a11faaccb9caf4978fd816aff2cd80a7c9565",
+  "script_sha256": "b8b4388e5c685172fb0335a0dcc24fd977356d15b184b5f001213d74573a5f77",
+  "source_commit": "2124cc94aee73d62ca0e4720577e34f09c8403c0",
+  "gif_sha256": "5529d331e1be41cd856f861280f636ba3b85bde23737e4d8c8334b334ddec447",
   "ui_frame_sha256": {
-    "ui-5.png": "17b57060149eb7f81029b7f7cf7843b32ee4310693009a1090d6b29e716e5873",
-    "ui-4.png": "3e3d327d2a64e1ac2821b6a47070490480f3e77e780f2d0a72fd593206c37b4b",
-    "ui-3.png": "2bea3f2c8f2aa33fbca5d32668b181d962b1afb8993f749e3871a8e250a084d0",
-    "ui-1.png": "64a357e462f19bfb97a82dfbfc9c443c50ab13dd9a116e1aa93685f4a9043c36",
-    "ui-2.png": "da651f96b0395e75b130f8872712fe1021aa1e90b3a7beda67aa097410b3995d",
-    "ui-6.png": "9e33d0eec66bef6e2caf47a6bbb6b33a2bd6bd326e79e469c28cbb0876f14d35"
+    "ui-4.png": "78a06aaf658c0d6fd8b6ca7f653046592f0c329fca841bb9f3262f4901f3df43",
+    "ui-1.png": "a1f692478dbd34f874ec08e04e5b15f7e79b571bdf7136d5c02070e45bbafd36",
+    "ui-5.png": "8b5165463c2702d27263c912871a4082abb3e6aaf92b36514fc21e1e7d96b65a",
+    "ui-3.png": "bfe8d4310fd3c943145d9fb6bae052956fed82fefc8eb2f134d500ffa42e9416",
+    "ui-2.png": "f721a91e2c872b7eddf4b8cade6279a9da5cbfd0b1014ac652a7b26b88f6e370",
+    "ui-6.png": "9e97bcf1ef01225076d8a835aaac5e632daa6174714d774afd885f7ceb41f001"
   },
   "captions_are_not_app_ui": true,
   "frame_sha256": {
-    "frame-4.png": "d3541ffaab690e7adb86e0943a3aff3b2edcaf7499ddae37bb9554e0266fec31",
-    "frame-2.png": "85d520f2929d1ca4b3b476e589c423991d39f3bc2fc68727ffa788321f746666",
-    "frame-5.png": "0284c6d1c887fa5d4a90a48159698bc0531afa2d575bc40ef9da4b4621aa61d2",
-    "frame-6.png": "9e2ede24eae549cf1ed468586649b5880f002f21e2e3d5df34d4c767ccc61046",
-    "frame-1.png": "00a87ba29bf134450c2512e41a9563c6dfb3127da7092715b1b2179fe55d1ba4",
-    "frame-3.png": "77c3ad2235128343f945f070f72050abb2116d936fec5465cf885451aa046c23"
+    "frame-2.png": "101b94d6a51b5a48b23003c7302512d832b3bd0d50181d3b63d2f23d19e93bb4",
+    "frame-4.png": "6a2698b9a16a887679e0637b67390b70e12acef112f7879d5ba7ca9f83278114",
+    "frame-6.png": "52eafbad3e3b8e8db510d5b9f8ca6aefd8ca659901377db6ade180d608301077",
+    "frame-3.png": "eefa7dc1876003a14d706c20c237f31fd03b2f4e8f39f9ab9e406ecc50362806",
+    "frame-1.png": "fd3f4547b6b5371ecf830f09c45e15076322e8f61cbd3cffd94bac4b74ccd57e",
+    "frame-5.png": "25e10bf3ccdfb7c01227f82423f3bbe798f216c5b274d09d5688d04c0d6a8507"
   },
-  "capture_elapsed_seconds": 20.694482945000004
+  "capture_elapsed_seconds": 22.106857035999838
 }
