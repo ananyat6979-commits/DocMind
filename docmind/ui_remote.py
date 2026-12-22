@@ -9,11 +9,19 @@ import uuid
 
 def render():
     import streamlit as st
+
+    from docmind.ui_parts import answer, notice, passage, question, quote_spans
     base=os.getenv("DOCMIND_API_URL","http://127.0.0.1:8000").rstrip("/")
-    st.title("DocMind")
-    token=st.sidebar.text_input("Personal access key",type="password",key="personal_access_key")
+    def sign_in(problem=None):
+        st.session_state.pop("access_key", None)
+        st.title("DocMind")
+        st.write("Ask a question about your documents and see the passage behind each answer.")
+        if problem:
+            st.error(problem)
+        st.text_input("Personal access key",type="password",key="personal_access_key",width=420)
+    token=st.session_state.get("personal_access_key") or st.session_state.get("access_key")
     if not token:
-        st.info("Enter your access key to open the document library.")
+        sign_in()
         return
     def request(method,path,body=None,upload=None):
         headers={"X-API-Key":token}
@@ -37,8 +45,15 @@ def render():
         except OSError as exc:raise ValueError("The document service is unavailable") from exc
     try: principal=request("GET","/whoami")
     except ValueError as exc:
-        st.error(str(exc));return
+        sign_in("That key was not accepted." if "X-API-Key" in str(exc) else str(exc))
+        return
+    st.session_state.access_key=token
+    st.sidebar.header("DocMind")
     st.sidebar.caption("Signed in as "+principal["actor_id"])
+    if st.sidebar.button("Sign out"):
+        for key in ("access_key","personal_access_key"):
+            st.session_state.pop(key,None)
+        st.rerun()
     if principal.get("generation_mode") == "offline_extractive_demo":
         st.info("Offline workflow demonstration. The extractive reader does not measure generative answer quality.")
     if st.session_state.get("response_actor")!=principal["actor_id"]:
@@ -84,66 +99,81 @@ def render():
             if st.sidebar.button("Remove document"):
                 request("DELETE","/documents/"+chosen["file_id"]);st.rerun()
         options={d["file_id"]:d["filename"] for d in documents}
-        selected=st.multiselect("Search documents",list(options),format_func=lambda value:options[value])
-        with st.form("query"):
-            question=st.text_input("Ask a question",max_chars=2000)
-            submitted=st.form_submit_button("Ask")
-        if submitted and question.strip():
-            result=request("POST","/query",{"question":question,"file_ids":selected or None})
+        if not options:
+            st.info("The library is empty. Someone who can add documents needs to upload one first.")
+        selected=st.multiselect("Search documents",list(options),format_func=lambda value:options[value],placeholder="All documents")
+        with st.form("query",border=False):
+            asked=st.text_input("Ask a question",max_chars=2000)
+            submitted=st.form_submit_button("Ask",type="primary")
+        if submitted and asked.strip():
+            result=request("POST","/query",{"question":asked,"file_ids":selected or None})
             st.session_state.response_ids.append(result["response_id"])
         for response_id in reversed(st.session_state.get("response_ids",[])):
             try: result=request("GET","/responses/"+response_id)
             except ValueError:
                 st.info("This response is no longer available.");continue
-            st.text(result["question"])
-            st.text(result["answer"])
-            st.caption(result["review_status"])
-            if result.get("release_state") == "draft":
-                st.caption("Unverified absence report. Relevant information may have been missed." if result.get("abstained")
-                    else "Unverified draft. Citation found; automated support has not been established.")
-            if result.get("review_status") == "pending":
-                messages = {
-                    "query_language_unvalidated":"The question language has not been validated.",
-                    "answer_language_unvalidated":"The answer language has not been validated.",
-                    "language_policy_unvalidated":"Language support for the selected evidence has not been validated.",
-                    "numeric_evidence_conflict":"A number or numeric bound could not be supported by the cited passages.",
-                    "incomplete_document_abstention":"Some pages are unreadable, so absence cannot be confirmed.",
-                    "strict_human_approval":"This deployment requires human approval.",
-                }
-                reasons = [messages.get(reason, reason.replace("_", " ")) for reason in result.get("review_reasons", [])]
-                if reasons:st.info("Human review required: " + " ".join(reasons))
-            for document in result.get("document_context", {}).get("documents", []):
-                if document.get("quarantined_pages"):
-                    st.warning(document["filename"] + ": unreadable pages " + ", ".join(map(str, document["quarantined_pages"])))
-            for warning in result.get("warnings", []):
-                st.warning(warning.replace("_", " "))
-            for evidence in result.get("evidence", []):
-                if evidence.get("status") in ("literal", "normalized"):
-                    st.text(evidence.get("quote", evidence.get("text", "")))
-                    location = evidence.get("filename", "")
-                    if evidence.get("page") is not None:location += " | page " + str(evidence["page"])
-                    elif evidence.get("section"):location += " | " + str(evidence["section"])
-                    st.caption(location)
-            for source in result["sources"]:
-                with st.expander(source["filename"]):
-                    st.caption("Retrieved passage" if not source.get("content_truncated") else "Retrieved passage truncated at the response limit")
-                    st.text(source.get("content") or source["content_preview"])
-            if st.button("Refresh response",key="refresh_"+response_id):st.rerun()
+            st.divider()
+            answer_side,source_side=st.columns(2,gap="large")
+            with answer_side:
+                # Text from a document or a model goes through st.text or an escaping helper, never through Markdown.
+                question(result["question"])
+                if result.get("review_status") == "pending":
+                    messages = {
+                        "query_language_unvalidated":"The question language has not been validated.",
+                        "answer_language_unvalidated":"The answer language has not been validated.",
+                        "language_policy_unvalidated":"Language support for the selected evidence has not been validated.",
+                        "numeric_evidence_conflict":"A number or numeric bound could not be supported by the cited passages.",
+                        "incomplete_document_abstention":"Some pages are unreadable, so absence cannot be confirmed.",
+                        "strict_human_approval":"This deployment requires human approval.",
+                    }
+                    reasons = [messages.get(reason, reason.replace("_", " ")) for reason in result.get("review_reasons", [])]
+                    st.text(result["answer"])
+                    notice(" ".join(["Human review required.",*reasons]))
+                else:
+                    answer(result["answer"])
+                    st.caption(result["review_status"])
+                if result.get("release_state") == "draft":
+                    st.caption("Unverified absence report. Relevant information may have been missed." if result.get("abstained")
+                        else "Unverified draft. Citation found; automated support has not been established.")
+                for document in result.get("document_context", {}).get("documents", []):
+                    if document.get("quarantined_pages"):
+                        st.warning(document["filename"] + ": unreadable pages " + ", ".join(map(str, document["quarantined_pages"])))
+                for warning in result.get("warnings", []):
+                    st.warning(warning.replace("_", " "))
+            with source_side:
+                evidence=result.get("evidence", [])
+                for source in result["sources"]:
+                    text=source.get("content") or source["content_preview"]
+                    spans=quote_spans(evidence,source["chunk_id"])
+                    with st.expander(source["filename"],expanded=bool(spans)):
+                        location="Page "+str(source["page"]) if source.get("page") is not None else str(source.get("section") or "")
+                        if location:
+                            st.caption(location)
+                        st.caption("Retrieved passage" if not source.get("content_truncated") else "Retrieved passage truncated at the response limit")
+                        passage(text,spans)
+                        if spans:
+                            st.caption("The marked words are quoted in the answer. They show where a claim came from. They do not show that it is true.")
+            if answer_side.button("Refresh response",key="refresh_"+response_id):st.rerun()
         if "reviewer" in roles:
             st.subheader("Human review")
             for item in request("GET","/review/pending"):
                 rid=item["response_id"]
                 with st.form("review_"+rid):
-                    st.text(item["question"]);st.text(item["answer"])
-                    for source in item["sources"]:st.text(source["content"])
+                    answer_side,source_side=st.columns(2,gap="large")
+                    with answer_side:
+                        question(item["question"])
+                        answer(item["answer"])
+                    with source_side:
+                        for source in item["sources"]:
+                            passage(source["content"])
                     reasons=item.get("reasons", [])
                     if reasons:st.caption("Review reasons: " + ", ".join(reason.replace("_", " ") for reason in reasons))
                     decision=st.selectbox("Decision",["Choose a decision","approved","edited","rejected"])
-                    answer=st.text_area("Corrected answer")
+                    corrected=st.text_area("Corrected answer")
                     note=st.text_input("Review note")
                     if st.form_submit_button("Save decision"):
                         if decision == "Choose a decision":
                             st.warning("Choose a review decision before saving.")
                             continue
-                        request("POST","/review/"+rid,{"decision":decision,"edited_answer":answer or None,"note":note});st.rerun()
+                        request("POST","/review/"+rid,{"decision":decision,"edited_answer":corrected or None,"note":note});st.rerun()
     except ValueError as exc:st.error(str(exc))
