@@ -17,6 +17,7 @@ class CapacityExceeded(RuntimeError):
 
 class ProviderUnavailable(RuntimeError):
     """The generation service did not complete the request."""
+    retry_after: float | None = None
 
 
 _LOCK = threading.Lock()

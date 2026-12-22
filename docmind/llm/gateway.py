@@ -61,10 +61,11 @@ class GatewayLLM(BaseLLM):
                                       "elapsed_seconds": time.monotonic() - started})
 
     def _read(self, response: httpx.Response) -> str:
-        if response.status_code == 429:
-            busy = CapacityExceeded("Inference gateway is at capacity")
-            busy.retry_after = _retry_after(httpx.HTTPStatusError("", request=response.request, response=response))
-            raise busy
+        if response.status_code in (429, 503):
+            refusal = CapacityExceeded("Inference gateway is at capacity") if response.status_code == 429 \
+                else ProviderUnavailable("Inference gateway has no worker available")
+            refusal.retry_after = _retry_after(httpx.HTTPStatusError("", request=response.request, response=response))
+            raise refusal
         if response.status_code == 504:
             raise DeadlineExceeded("Inference gateway ran out of time")
         if response.status_code != 200:

@@ -58,6 +58,7 @@ from docmind.llm.groq_client import (
     ModelUnavailable,
     RateLimitExhausted,
 )
+from docmind.postgres import database_unreachable
 from docmind.retrieval.hybrid import HybridRetriever
 from docmind.review.store import DECISIONS, ReviewStore, SelfReview
 from docmind.store import CorpusStore, EmbeddingModelMismatch
@@ -479,11 +480,24 @@ def upload(
         cleanup(dest, get_store().db_path, release=True)
 
 
+# Questions in progress in this server process. Only the event loop changes it.
+_active_queries = 0
+
+
 @app.post(
     "/query", response_model=QueryResponse, dependencies=[Depends(require_api_key)]
 )
 async def query(req: QueryRequest, request: Request):
+    global _active_queries
     timeout = float(os.getenv("DOCMIND_QUERY_TIMEOUT_SECONDS", "30"))
+    # Past this point a question would only wait until its deadline.
+    if _active_queries >= int(os.getenv("DOCMIND_MAX_ACTIVE_QUERIES", "32")):
+        raise HTTPException(
+            status_code=503,
+            detail="Too many questions in progress",
+            headers={"Retry-After": "1"},
+        )
+    _active_queries += 1
     try:
         async with asyncio.timeout(timeout):
             return await _query_impl(req, request)
@@ -492,6 +506,8 @@ async def query(req: QueryRequest, request: Request):
             status_code=504,
             detail="Query deadline exceeded; narrow the document selection",
         ) from exc
+    finally:
+        _active_queries -= 1
 
 
 def _retry_headers(exc: Exception) -> dict[str, str] | None:
@@ -561,6 +577,8 @@ async def _query_impl(req: QueryRequest, request: Request):
                 status_code=503,
                 detail="Generation provider unavailable; no paid fallback is enabled",
             ) from exc
+        if database_unreachable(exc):
+            raise
         logger.exception("Reader query failed")
         raise HTTPException(
             status_code=500, detail="Query failed; consult server logs"

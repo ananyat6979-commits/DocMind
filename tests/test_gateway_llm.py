@@ -105,22 +105,60 @@ def test_factory_needs_an_address(monkeypatch):
         get_llm()
 
 
-def test_api_tells_the_caller_when_to_retry(monkeypatch):
+def ask_with(monkeypatch, failure):
+    """What the API replies when answering a question ends in this failure."""
     from fastapi.testclient import TestClient
 
     from docmind.api import main
 
-    class Busy:
+    class Failing:
         class retriever:
             is_empty = staticmethod(lambda: False)
 
         async def arun(self, question, file_ids=None):
-            error = CapacityExceeded("full")
-            error.retry_after = 3
-            raise error
+            raise failure
     monkeypatch.setenv("DOCMIND_API_KEY", "key-for-tests")
-    monkeypatch.setattr(main, "get_agent", Busy)
-    with TestClient(main.app) as client:
-        response = client.post("/query", json={"question": "q"}, headers={"X-API-Key": "key-for-tests"})
+    monkeypatch.setattr(main, "get_agent", Failing)
+    with TestClient(main.app, raise_server_exceptions=False) as client:
+        return client.post("/query", json={"question": "q"}, headers={"X-API-Key": "key-for-tests"})
+
+
+@pytest.mark.parametrize("failure", [CapacityExceeded("full"), ProviderUnavailable("no worker")])
+def test_api_tells_the_caller_when_to_retry(monkeypatch, failure):
+    failure.retry_after = 3
+    response = ask_with(monkeypatch, failure)
     assert response.status_code == 503
     assert response.headers["retry-after"] == "3"
+
+
+def test_gateway_without_workers_passes_on_the_retry_time(ask):
+    _, call = ask(lambda request: httpx.Response(503, headers={"Retry-After": "1"}))
+    with pytest.raises(ProviderUnavailable) as caught:
+        call()
+    assert caught.value.retry_after == 1
+
+
+def test_question_over_the_limit_is_refused_at_once(monkeypatch):
+    from docmind.api import main
+
+    monkeypatch.setenv("DOCMIND_MAX_ACTIVE_QUERIES", "1")
+    monkeypatch.setattr(main, "_active_queries", 1)
+    response = ask_with(monkeypatch, AssertionError("must not reach the reader"))
+    assert response.status_code == 503
+    assert response.headers["retry-after"] == "1"
+    assert main._active_queries == 1
+
+
+def test_finished_question_frees_its_place(monkeypatch):
+    from docmind.api import main
+
+    assert ask_with(monkeypatch, RuntimeError("bug")).status_code == 500
+    assert main._active_queries == 0
+
+
+def test_lost_database_is_a_refusal_and_not_an_error(monkeypatch):
+    psycopg = pytest.importorskip("psycopg")
+    response = ask_with(monkeypatch, psycopg.OperationalError("connection refused"))
+    assert response.status_code == 503
+    assert response.headers["retry-after"] == "5"
+    assert ask_with(monkeypatch, psycopg.errors.QueryCanceled("statement timeout")).status_code == 500

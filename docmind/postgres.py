@@ -22,6 +22,17 @@ class LeaseLost(RuntimeError):
     pass
 
 
+def database_unreachable(exc: BaseException) -> bool:
+    """Whether a request failed because PostgreSQL refused or dropped the connection."""
+    try:
+        import psycopg
+    except ImportError:
+        return False
+    # Timeouts and lock conflicts share the base class, but carry an SQL state.
+    # Class 57P is a server that is shutting down or starting.
+    return isinstance(exc,psycopg.OperationalError) and (exc.sqlstate is None or exc.sqlstate.startswith("57P"))
+
+
 class Record(dict):
     def __getitem__(self,key):
         return list(self.values())[key] if isinstance(key,int) else super().__getitem__(key)

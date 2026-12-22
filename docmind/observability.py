@@ -9,6 +9,7 @@ import uuid
 from collections import defaultdict, deque
 from starlette.responses import JSONResponse
 from docmind.auth import authenticate
+from docmind.postgres import database_unreachable
 from docmind.telemetry.tracing import record_request, span
 
 
@@ -90,7 +91,7 @@ class RequestMonitor:
                             with span("take_quota"):allowed=await run_in_threadpool(shared_quota)
                         except Exception:
                             logging.getLogger(__name__).error('Shared quota backend unavailable; request_id=%s',request_id)
-                            response=JSONResponse({'detail':'Quota backend unavailable'},status_code=503)
+                            response=JSONResponse({'detail':'Quota backend unavailable'},status_code=503,headers={'Retry-After':'5'})
                             allowed=True
                     else:
                         with self.lock:
@@ -119,9 +120,13 @@ class RequestMonitor:
                 response = await call_next(request)
             except BodyTooLarge:
                 response = JSONResponse({"detail":"Invalid or oversized request body"},status_code=413)
-            except Exception:
-                logging.getLogger(__name__).exception("Request failed; request_id=%s",request_id)
-                response = JSONResponse({"detail":"Request failed; consult server logs"},status_code=500)
+            except Exception as exc:
+                if database_unreachable(exc):
+                    logging.getLogger(__name__).error("Database unavailable; request_id=%s",request_id)
+                    response = JSONResponse({"detail":"Database unavailable"},status_code=503,headers={"Retry-After":"5"})
+                else:
+                    logging.getLogger(__name__).exception("Request failed; request_id=%s",request_id)
+                    response = JSONResponse({"detail":"Request failed; consult server logs"},status_code=500)
         response.headers["X-Request-ID"] = request_id
         with self.lock:
             self.counts[str(response.status_code)] += 1
