@@ -33,6 +33,7 @@ COPY docmind ./docmind
 COPY app.py ./
 COPY scripts ./scripts
 COPY .streamlit ./.streamlit
+COPY static ./static
 
 # Run as a non-root user. Persistent application state lives under /data.
 # Application source and baked model files retain root ownership.

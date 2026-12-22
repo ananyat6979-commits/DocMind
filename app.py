@@ -24,8 +24,9 @@ from docmind.ingestion.pipeline import ingest
 from docmind.review.store import ReviewStore, SelfReview
 from docmind.store import CorpusStore
 from docmind.telemetry.events import EventLog
+from docmind.ui_parts import passage, quote_spans
 
-st.set_page_config(page_title="DocMind", page_icon="🧠", layout="wide", initial_sidebar_state="expanded")
+st.set_page_config(page_title="DocMind", page_icon=":material/format_ink_highlighter:", layout="wide", initial_sidebar_state="auto")
 
 if os.getenv("DOCMIND_TEST_MODE") != "1" and not (os.getenv("DOCMIND_UI_MODE") == "local" and os.getenv("DOCMIND_ALLOW_LOCAL_UI") == "1"):
     from docmind.ui_remote import render
@@ -227,7 +228,7 @@ with tab_ask:
                     for s in resp.sources:
                         mark = "CITED" if s.chunk.chunk_id in cited_ids else "retrieved"
                         st.markdown(f"**{s.chunk.filename()}** {s.chunk.citation()[1:-1]} | {mark} | score {s.score:.2f}")
-                        st.text(s.chunk.content[:600])
+                        passage(s.chunk.content, [] if status == "edited" else quote_spans(resp.evidence, s.chunk.chunk_id))
 
 
             c1, c2, c3 = st.columns([1, 1, 3])

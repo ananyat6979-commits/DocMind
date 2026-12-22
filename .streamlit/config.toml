@@ -1,15 +1,46 @@
 [theme]
-base = "dark"
-primaryColor = "#4361ee"
-backgroundColor = "#0e1117"
-secondaryBackgroundColor = "#1a1f2e"
-textColor = "#fafafa"
+font = "'Hyperlegible Next', Verdana, sans-serif"
+codeFont = "'Hyperlegible Mono', Consolas, monospace"
+baseFontSize = 17
+baseRadius = "none"
+headingFontWeights = [700, 700, 700]
+showWidgetBorder = true
+
+[[theme.fontFaces]]
+family = "Hyperlegible Next"
+url = "app/static/hyperlegible-next.woff2"
+weight = "200 800"
+style = "normal"
+
+[[theme.fontFaces]]
+family = "Hyperlegible Mono"
+url = "app/static/hyperlegible-mono.woff2"
+weight = "200 800"
+style = "normal"
+
+[theme.light]
+primaryColor = "#2f42c4"
+backgroundColor = "#ffffff"
+secondaryBackgroundColor = "#eef0fa"
+textColor = "#1a2682"
+borderColor = "#c3c9e6"
+
+[theme.dark]
+primaryColor = "#93a4ff"
+backgroundColor = "#0c1029"
+secondaryBackgroundColor = "#151b3e"
+textColor = "#dce2ff"
+borderColor = "#333c6b"
 
 [server]
 maxUploadSize = 50
 headless = true
 port = 8501
 fileWatcherType = "none"
+enableStaticServing = true
+
+[client]
+toolbarMode = "viewer"
 
 [browser]
 gatherUsageStats = false
