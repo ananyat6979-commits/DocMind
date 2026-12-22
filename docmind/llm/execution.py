@@ -12,7 +12,11 @@ class DeadlineExceeded(TimeoutError):
 
 
 class CapacityExceeded(RuntimeError):
-    pass
+    retry_after: float | None = None
+
+
+class ProviderUnavailable(RuntimeError):
+    """The generation service did not complete the request."""
 
 
 _LOCK = threading.Lock()

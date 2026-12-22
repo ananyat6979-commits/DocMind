@@ -47,7 +47,12 @@ from docmind.agent.reader import CitedReActReader, CitedReader
 from docmind.config import CONFIG
 from docmind.ingestion.loader import LOADERS, UnusablePdfTextError
 from docmind.ingestion.pipeline import ingest
-from docmind.llm.execution import CapacityExceeded, DeadlineExceeded, cpu_work
+from docmind.llm.execution import (
+    CapacityExceeded,
+    DeadlineExceeded,
+    ProviderUnavailable,
+    cpu_work,
+)
 from docmind.llm.groq_client import (
     EmptyCompletion,
     ModelUnavailable,
@@ -488,6 +493,11 @@ async def query(req: QueryRequest, request: Request):
         ) from exc
 
 
+def _retry_headers(exc: Exception) -> dict[str, str] | None:
+    delay = getattr(exc, "retry_after", None)
+    return {"Retry-After": str(max(1, int(delay)))} if delay is not None else None
+
+
 async def _query_impl(req: QueryRequest, request: Request):
     try:
         agent = await cpu_work(get_agent)
@@ -516,19 +526,22 @@ async def _query_impl(req: QueryRequest, request: Request):
             detail="Query deadline exceeded; narrow the document selection",
         ) from None
     except RateLimitExhausted as exc:
-        delay = getattr(exc, "retry_after", None)
-        headers = (
-            {"Retry-After": str(max(1, int(delay)))} if delay is not None else None
-        )
         raise HTTPException(
             status_code=429,
             detail="Provider quota exhausted; no paid fallback is enabled",
-            headers=headers,
+            headers=_retry_headers(exc),
         ) from exc
-    except (CapacityExceeded, ModelUnavailable, EmptyCompletion):
+    except (
+        CapacityExceeded,
+        ProviderUnavailable,
+        ModelUnavailable,
+        EmptyCompletion,
+    ) as exc:
+        logger.warning("Generation failed: %s: %s", type(exc).__name__, exc)
         raise HTTPException(
             status_code=503,
             detail="Generation is unavailable or busy; no paid fallback is enabled",
+            headers=_retry_headers(exc),
         ) from None
     except EmbeddingModelMismatch:
         raise HTTPException(
@@ -739,9 +752,7 @@ def cancel_ingestion(job_id: str, request: Request):
 
 @app.get("/ready", dependencies=[Depends(require_api_key)])
 def readiness():
-    if CONFIG.llm.provider != "demo" and (
-        not CONFIG.llm.groq_api_key or not CONFIG.llm.groq_model
-    ):
+    if not CONFIG.llm.configured:
         raise HTTPException(
             status_code=503, detail="Generation provider is not configured"
         )
