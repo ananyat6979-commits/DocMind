@@ -42,6 +42,8 @@ class RequestMonitor:
         from docmind.tenancy import PRINCIPAL
         token=PRINCIPAL.set(None)
         try:
+            # Liveness probes arrive every few seconds and would bury real traces.
+            if request.url.path == "/health":return await self._dispatch(request,call_next)
             with span(request.method, kind="server") as current:
                 response = await self._dispatch(request,call_next)
                 if current is not None:
