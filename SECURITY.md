@@ -6,13 +6,13 @@ DocMind is an experimental service. The default SQLite profile supports one API 
 
 The API fails closed without `DOCMIND_API_KEY`. Send it in `X-API-Key`. The UI requires `DOCMIND_APP_PASSWORD`; library mutations additionally require `DOCMIND_ADMIN_PIN`. Review operations require `DOCMIND_REVIEWER_PIN`. Set `DOCMIND_TEST_MODE=0` in deployments. Test mode bypasses the UI password and live models; the API still requires its key.
 
-Keep credentials in an ignored `.env`, a private `DOCMIND_SECRETS_FILE`, or host secrets. Never include keys in Git, notebooks, source archives or logs. Revoke exposed keys. The deployment image excludes environment files and local state. Rotate shared credentials by updating the secret and restarting the service. Client-supplied user names are not trusted reviewer identities.
+Keep credentials in an ignored `.env`, a private `DOCMIND_SECRETS_FILE`, or host secrets. Never include keys in Git, notebooks, source archives or logs. Revoke exposed keys. The deployment image excludes environment files and local state. Rotate shared credentials by updating the secret and restarting the service. Client-supplied user names are not trusted reviewer identities. After 30 failed sign-ins within a minute, the API answers 429 to that network address, even for a correct key, until older failures are a minute old. The count is kept per process. Behind a reverse proxy all callers share one address, so limit failures at the proxy as well.
 
 ## Untrusted input
 
 Uploads are limited to 50 MiB and validated by type, signature and extracted content. PDF parsing is limited to 500 pages, 200,000 characters per page and 8 million total characters. DOCX decompression is bounded by entry count, total expanded bytes, per-entry bytes and compression ratio. A separate parsing process has a 512 MiB memory limit, 45 seconds CPU and 60 seconds parent wall timeout. These controls contain common resource exhaustion cases; they do not establish that every malicious parser input is safe.
 
-Document text is untrusted. Citation identity and NLI checks cannot make prompt injection impossible. The measured injection suite failed, with wide confidence intervals; see [the experiment](docs/EVALUATION.md). Unsupported attribution or judge failure requires review, with pending answers withheld by default. Human approval can still be wrong.
+Document text is untrusted. Citation identity and NLI checks cannot make prompt injection impossible. The measured injection suite failed, with wide confidence intervals; see [the experiment](docs/EVALUATION.md). Unsupported attribution or judge failure requires review, with pending answers withheld by default. Human approval can still be wrong. With individual credentials, reviewers cannot approve or edit an answer to their own question, only reject it. Shared credentials cannot show who asked.
 
 ## Operations and retention
 

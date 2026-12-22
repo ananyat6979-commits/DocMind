@@ -54,7 +54,7 @@ from docmind.llm.groq_client import (
     RateLimitExhausted,
 )
 from docmind.retrieval.hybrid import HybridRetriever
-from docmind.review.store import DECISIONS, ReviewStore
+from docmind.review.store import DECISIONS, ReviewStore, SelfReview
 from docmind.store import CorpusStore, EmbeddingModelMismatch
 from docmind.telemetry.events import EventLog
 from docmind.tenancy import data_root, database_scope
@@ -299,7 +299,11 @@ def health():
 
 @app.get("/documents", dependencies=[Depends(require_api_key)])
 def documents():
-    return get_store().list_documents()
+    # The stored source is a path on the server, which callers have no use for.
+    return [
+        {k: v for k, v in document.items() if k != "source"}
+        for document in get_store().list_documents()
+    ]
 
 
 def _ingest_response(report, label: str) -> IngestResponse:
@@ -660,6 +664,8 @@ def review_decide(
         ok = get_reviews().decide(
             response_id, body.decision, reviewer, body.edited_answer, body.note
         )
+    except SelfReview as exc:
+        raise HTTPException(status_code=403, detail=str(exc)) from exc
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     if not ok:

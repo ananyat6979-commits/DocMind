@@ -21,7 +21,7 @@ import streamlit as st
 from docmind.config import CONFIG
 from docmind.ingestion.loader import LOADERS
 from docmind.ingestion.pipeline import ingest
-from docmind.review.store import ReviewStore
+from docmind.review.store import ReviewStore, SelfReview
 from docmind.store import CorpusStore
 from docmind.telemetry.events import EventLog
 
@@ -272,9 +272,13 @@ with tab_review:
                 if b3.button("Reject", key=f"rj_{rid}"):
                     decision = ("rejected", None)
                 if decision:
-                    reviews.decide(rid, decision[0], reviewer, decision[1], note)
-                    events.log("review_decision", reviewer, st.session_state.session_id, response_id=rid, decision=decision[0])
-                    st.rerun()
+                    try:
+                        reviews.decide(rid, decision[0], reviewer, decision[1], note)
+                    except SelfReview as exc:
+                        st.error(str(exc))
+                    else:
+                        events.log("review_decision", reviewer, st.session_state.session_id, response_id=rid, decision=decision[0])
+                        st.rerun()
         if st.button("Export reviewed answers as testset"):
             n = reviews.export_testset(str(CONFIG.data_dir / "reviewed_testset.json"))
             st.success(f"Wrote {n} items to data/reviewed_testset.json")
