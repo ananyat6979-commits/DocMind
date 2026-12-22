@@ -16,9 +16,11 @@ class BodyTooLarge(Exception):
 
 
 class RequestMonitor:
-    def __init__(self, limit_per_minute=60, limit_per_ip=300):
+    def __init__(self, limit_per_minute=60, limit_per_ip=300, failed_auth_per_ip=30):
         self.limit = limit_per_minute
         self.ip_limit = limit_per_ip
+        self.failed_auth_limit = failed_auth_per_ip
+        self.failed_auth: dict[str, deque] = defaultdict(deque)
         self.buckets = defaultdict(deque)
         self.ip_buckets = defaultdict(deque)
         self.lock = threading.Lock()
@@ -47,16 +49,24 @@ class RequestMonitor:
         started = time.perf_counter()
         response = None
         if request.url.path != "/health":
-            principal, status = authenticate(request.headers.get("x-api-key"))
-            if principal is None:
+            # Only the actual peer address is used. No untrusted forwarding headers.
+            peer = request.client.host if request.client else "local"
+            with self.lock:
+                failures = self.failed_auth.get(peer, ())
+                blocked = sum(at > time.monotonic()-60 for at in failures) >= self.failed_auth_limit
+            # Checked before the key, so that a blocked caller learns nothing about it.
+            principal, status = (None, 429) if blocked else authenticate(request.headers.get("x-api-key"))
+            if status == 401:
+                with self.lock: self._quota(self.failed_auth, peer, self.failed_auth_limit, time.monotonic())
+            if blocked:
+                response = JSONResponse({"detail":"Too many failed sign-ins; retry in a minute"},status_code=429,headers={"Retry-After":"60"})
+            elif principal is None:
                 response = JSONResponse({"detail": "API authentication is not configured" if status == 503 else "Invalid or missing X-API-Key"}, status_code=status)
             else:
                 request.state.principal = principal
                 from docmind.tenancy import PRINCIPAL
                 PRINCIPAL.set(principal)
                 if request.url.path != "/metrics":
-                    # Only the actual peer address is used. No untrusted forwarding headers.
-                    peer = request.client.host if request.client else "local"
                     if os.getenv('DOCMIND_DATABASE_URL'):
                         from starlette.concurrency import run_in_threadpool
                         from docmind.tenancy import database_scope

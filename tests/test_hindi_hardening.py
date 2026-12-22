@@ -1,6 +1,7 @@
 """Regression cases from the evidence and service review."""
 import asyncio
 import json
+import time
 from types import SimpleNamespace
 import unicodedata
 from unittest.mock import patch
@@ -115,13 +116,19 @@ def test_bogus_keys_do_not_allocate_quota_and_rejections_are_traced(monkeypatch)
     async def exercise():
         monitor=RequestMonitor()
         async def downstream(request):return JSONResponse({"ok":True})
-        for i in range(1000):
-            request=Request({"type":"http","method":"GET","path":"/documents","headers":[(b"x-api-key",f"bad-{i}".encode())],"query_string":b"","client":("127.0.0.1",1)})
+        async def call(key,peer="127.0.0.1"):
+            request=Request({"type":"http","method":"GET","path":"/documents","headers":[(b"x-api-key",key.encode())],"query_string":b"","client":(peer,1)})
             response=await monitor(request,downstream)
-            assert response.status_code==401 and "x-request-id" in response.headers
+            assert "x-request-id" in response.headers
+            return response.status_code
+        assert [await call(f"bad-{i}") for i in range(1000)]==[401]*30+[429]*970
         assert not monitor.buckets and not monitor.ip_buckets
-        request=Request({"type":"http","method":"GET","path":"/documents","headers":[(b"x-api-key",b"valid-placeholder")],"query_string":b"","client":("127.0.0.1",1)})
-        assert (await monitor(request,downstream)).status_code==200
+        assert len(monitor.failed_auth["127.0.0.1"])==30
+        assert await call("valid-placeholder")==429  # a correct guess looks like a wrong one
+        assert await call("valid-placeholder","127.0.0.2")==200
+        clock=time.monotonic
+        monkeypatch.setattr("docmind.observability.time.monotonic",lambda:clock()+61)
+        assert await call("valid-placeholder")==200
     asyncio.run(exercise())
 
 
