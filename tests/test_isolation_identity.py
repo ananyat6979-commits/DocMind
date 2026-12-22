@@ -36,6 +36,17 @@ def test_individual_principals_own_responses_and_review_identity(tmp_path,monkey
     assert client.delete("/documents/no-such",headers=bob).status_code==403
 
 
+def test_a_reviewer_cannot_approve_their_own_answer(tmp_path,monkeypatch):
+    credentials(tmp_path,monkeypatch)
+    import docmind.api.main as api
+    client=TestClient(api.app);bob={"X-API-Key":"bob-test"}
+    for decision,status in (({"decision":"approved"},403),({"decision":"edited","edited_answer":"Mine"},403),({"decision":"rejected"},200)):
+        response=AgentResponse("Draft answer",[],[],"Q",1,needs_review=True)
+        api.get_reviews().record(response,user="bob")
+        assert client.post("/review/"+response.response_id,json=decision,headers=bob).status_code==status
+        assert api.get_reviews().status_of(response.response_id)==("rejected" if status==200 else "pending")
+
+
 def test_revocation_and_malformed_credentials_fail_closed(tmp_path,monkeypatch):
     from docmind.auth import authenticate
     path=credentials(tmp_path,monkeypatch)

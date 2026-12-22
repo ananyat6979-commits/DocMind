@@ -37,7 +37,8 @@ def test_upload_same_name_preserves_each_content_version(client):
     docs = client.get("/documents").json()
     assert len(docs) == 2
     assert {d["filename"] for d in docs} == {"report.txt"}
-    assert len({d["source"] for d in docs}) == 2
+    assert len({d["file_id"] for d in docs}) == 2
+    assert not any("source" in d for d in docs)
 
 def test_query_before_ingest_is_409(client):
     assert client.post("/query", json={"question": "hi"}).status_code == 409

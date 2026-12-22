@@ -69,7 +69,7 @@ Fresh query routing checks the generated answer as well as the question and evid
 
 ## Current quoted-draft policy
 
-The current release policy is `cited-draft-v4`. NLI is an optional diagnostic, off by default, and cannot grant or deny draft release. In draft mode, eligible answers are shown as unverified drafts with their located evidence; strict mode is an administrator opt-in requiring human approval. Hard holds cover invalid citations or quotes, quarantined or partial cited pages, unvalidated languages, incomplete-document absence or completeness claims, and fallback, format or deadline failures. Complete-document abstentions are visible with a warning that retrieval may have missed information; incomplete-document abstentions remain held. Stored responses retain their original policy version and decision.
+The current release policy is `cited-draft-v5`. Since v5 a quote needs at least eight characters without spaces, or the answer is held. `GET /documents` no longer returns `source`, the path on the server. NLI is an optional diagnostic, off by default, and cannot grant or deny draft release. In draft mode, eligible answers are shown as unverified drafts with their located evidence; strict mode is an administrator opt-in requiring human approval. Hard holds cover invalid citations or quotes, quarantined or partial cited pages, unvalidated languages, incomplete-document absence or completeness claims, and fallback, format or deadline failures. Complete-document abstentions are visible with a warning that retrieval may have missed information; incomplete-document abstentions remain held. Stored responses retain their original policy version and decision.
 
 ## Quoted draft policy
 

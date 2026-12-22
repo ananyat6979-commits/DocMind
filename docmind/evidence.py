@@ -61,6 +61,10 @@ def canonical_text(text: str) -> tuple[str, list[tuple[int, int]]]:
     return "".join(characters), positions
 
 
+# A shorter quote, such as one letter, can be found in almost any passage and proves nothing.
+MIN_QUOTE_CHARACTERS = 8
+
+
 @dataclass(frozen=True)
 class QuoteMatch:
     status: str
@@ -166,6 +170,8 @@ def validate_claims(
             matched = match_quote(source.chunk.content, quote)
             if matched.status not in ("literal", "normalized"):
                 errors.append("quote_" + matched.status)
+            elif len("".join(quote.split())) < MIN_QUOTE_CHARACTERS:
+                errors.append("quote_too_short")
             evidence.append(
                 {
                     "claim_index": index,

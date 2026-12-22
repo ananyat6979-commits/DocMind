@@ -38,6 +38,10 @@ CREATE INDEX IF NOT EXISTS idx_reviews_status ON reviews(status, created_at);
 DECISIONS = {"approved", "edited", "rejected"}
 
 
+class SelfReview(Exception):
+    """The person who asked the question tried to approve its answer."""
+
+
 def _source_payload(resp: AgentResponse) -> List[Dict]:
     cited = {s.chunk.chunk_id for s in resp.cited_sources}
     return [
@@ -114,6 +118,9 @@ class ReviewStore:
         if decision == "edited" and not (edited_answer and edited_answer.strip()):
             raise ValueError("edited decision requires edited_answer")
         with connect(self.db_path) as conn:
+            row = conn.execute("SELECT user FROM reviews WHERE response_id=?", (response_id,)).fetchone()
+            if row and row["user"] == reviewer and decision != "rejected":
+                raise SelfReview("Someone other than the person who asked must approve this answer")
             cur = conn.execute(
                 "UPDATE reviews SET status=?, reviewer=?, edited_answer=?, note=?, decided_at=?"
                 " WHERE response_id=? AND status IN ('pending','draft')",
