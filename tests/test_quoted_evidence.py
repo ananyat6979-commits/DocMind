@@ -83,3 +83,11 @@ def test_auxiliary_abstention_conflict_is_not_a_displayed_answer():
     assert result['metric_field_errors'] == ['short_answer_abstention_conflict']
     with pytest.raises(ValueError, match='conflict'):
         validate_claims({'abstained': True, 'claims': [{'text': 'made up'}]}, [])
+
+
+def test_a_quote_too_short_to_prove_anything_is_an_error():
+    source = SearchResult(Chunk('A cat sat in the house for two seconds.','doc','a.txt',0,file_id='f'),1,'dense')
+    for quote, errors in (('A', ['quote_too_short']), ('t w', ['quote_missing']), ('two seconds', [])):
+        claim = {'text': 'Two seconds.', 'evidence': [{'chunk_id': source.chunk.chunk_id, 'quote': quote}]}
+        result = validate_claims({'claims': [claim]}, [source])
+        assert result['errors'] == errors and result['quotes_matched'] is (not errors)
