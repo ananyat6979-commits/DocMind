@@ -20,6 +20,21 @@ The replacement CPU job built a 14.26 GB archive from the frozen dependencies an
 
 ## Verified archive recovery
 
-Kaggle accepted the private recovery with a 540-second hard timeout on two T4s. The launcher streams the archive into local scratch and verifies the SHA-256 digest before importing the runtime. The project reserved the remaining 1,080 GPU-seconds. The adaptive comparison remains unmeasured pending terminal artifacts.
+Kaggle accepted the private recovery with a 540-second hard timeout on two T4s. The launcher streams the archive into local scratch and verifies the SHA-256 digest before importing the runtime. The archive staged in 105.688 seconds and the isolated runtime passed the FP16 device check. The pinned reader reached generation.
+
+### Timing pilot outcome
+
+The first 512-token timing pilot recorded 20 arm rows across ten questions and 19 reader calls. The last adaptive attempt timed out. Its paired single-call attempt was left unserved. The run exited before freezing a held-out cohort or starting the reserved 1024-token timing pilot.
+
+| Arm | Scheduled | Completed | Format failure | Timeout | Unserved | Truncations |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Single call | 10 | 5 | 4 | 0 | 1 | 0 |
+| Adaptive | 10 | 4 | 5 | 1 | 0 | 2 |
+
+Truncation counts can overlap the outcome categories. Both arms returned a completed result on three timing questions. The recorded attempts contain zero follow-up searches. Timing rows were excluded from accuracy scoring. The adaptive retrieval effect remains unmeasured.
+
+The launcher exited after 495.825 seconds. The provider log reached 503.371 seconds and the account meter increased by 504.139 seconds. The project rounds this to nine wall minutes and charges both T4s, for 1,080 GPU-seconds. The final compute ledger is 21,600 of 21,600 GPU-seconds, with zero reserved and zero remaining. All compute was free.
+
+[Aggregate timing diagnostics](timing_pilot_outcome.json)
 
 [Compute ledger](compute_ledger.json)

@@ -1,0 +1,67 @@
+{
+  "status": "unmeasured; timing pilot stopped before cohort freeze",
+  "completed_held_out_questions": 0,
+  "archive_stage_seconds": 105.68818215899998,
+  "fp16_t4_device_check_passed": true,
+  "timing_pilot": {
+    "recorded_questions": 10,
+    "recorded_arm_rows": 20,
+    "jointly_completed_questions": 3,
+    "arm_call_records": 19,
+    "output_token_cap": 512,
+    "identical_initial_evidence": true,
+    "followup_searches_recorded": 0,
+    "attempts_with_new_evidence_recorded": 0,
+    "arms": {
+      "single_call": {
+        "arm": "single",
+        "scheduled": 10,
+        "status": {
+          "format_failure": 4,
+          "completed": 5,
+          "unserved": 1
+        },
+        "calls": 9,
+        "truncations": 0,
+        "numericalFailures": 0,
+        "elapsedSeconds": 117.8160936939999
+      },
+      "adaptive": {
+        "arm": "adaptive",
+        "scheduled": 10,
+        "status": {
+          "format_failure": 5,
+          "completed": 4,
+          "error": 1
+        },
+        "calls": 10,
+        "truncations": 2,
+        "numericalFailures": 0,
+        "elapsedSeconds": 230.71016282099987
+      }
+    },
+    "final_pair": [
+      {
+        "arm": "adaptive",
+        "status": "error",
+        "error": "TimeoutError",
+        "calls": 1,
+        "elapsedSeconds": 2.27603610999995
+      },
+      {
+        "arm": "single",
+        "status": "unserved",
+        "error": null,
+        "calls": 0,
+        "elapsedSeconds": 0.00012624199996480456
+      }
+    ]
+  },
+  "provider_status": "ERROR",
+  "driver_exit_code": 1,
+  "provider_log_last_seconds": 503.370778816,
+  "provider_account_gpu_seconds_delta": 504.139,
+  "gpu_seconds_charged": 1080,
+  "paid_compute": false,
+  "hosted_calls": 0
+}
