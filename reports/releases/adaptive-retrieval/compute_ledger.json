@@ -13,7 +13,7 @@
     "status": "environment_import_failure"
   },
   "cumulative_gpu_seconds": 20520,
-  "active_reserved_gpu_seconds": 0,
+  "active_reserved_gpu_seconds": 1080,
   "project_cap_gpu_seconds": 21600,
   "remaining_gpu_seconds": 1080,
   "paid_compute": false,
@@ -37,7 +37,7 @@
     "reader_calls": 0,
     "completed_questions": 0
   },
-  "unreserved_gpu_seconds": 1080,
+  "unreserved_gpu_seconds": 0,
   "cpu_archive_preparation": {
     "provider": "Kaggle",
     "version": 1,
@@ -51,9 +51,28 @@
   "cpu_local_archive": {
     "provider": "Kaggle",
     "version": 1,
-    "status": "submitted",
+    "status": "verified",
     "wall_timeout_seconds": 1500,
     "gpu_seconds": 0,
-    "paid_compute": false
+    "paid_compute": false,
+    "archive_bytes": 14260715520,
+    "archive_sha256": "ba3148cade8505e8e63486fad2752db494fb7a0d13879a736104508c6d2ff051",
+    "cpu_embedding_smoke_passed": true,
+    "local_import_smoke_passed": true,
+    "local_dependency_extraction_seconds": 31.788228806,
+    "packaging_and_verification_seconds": 181.667377909
+  },
+  "archive_recovery": {
+    "provider": "Kaggle",
+    "version": 1,
+    "status": "submitted",
+    "allocated_devices": 2,
+    "accelerator": "NvidiaTeslaT4",
+    "wall_timeout_seconds": 540,
+    "reserved_gpu_seconds": 1080,
+    "source_commit": "1446bd2bdcb6813bf87883647477c9144bec3a51",
+    "archive_sha256": "ba3148cade8505e8e63486fad2752db494fb7a0d13879a736104508c6d2ff051",
+    "launcher_sha256": "9631d67eaaa0d0785e37cff21df0e705c471c4de7fbba388ac1350d998cac5ce",
+    "provider_gpu_seconds_before_run": 65.456
   }
 }

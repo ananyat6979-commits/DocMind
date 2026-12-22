@@ -16,6 +16,10 @@ The launcher ran for 57.398 seconds. The provider log continued to 64.726 second
 
 The first archive job exceeded its 780-second packaging timeout while reading the mounted dependency and model directories. It saved a partial archive without a verification manifest. That output is excluded from GPU recovery.
 
-A second CPU job installs the same frozen dependencies and downloads the same pinned model snapshots directly to local scratch. It packages those files in the same session, hashes the result and checks imports after extracting the dependencies. Both CPU jobs use zero GPU time. The adaptive comparison remains unmeasured.
+The replacement CPU job built a 14.26 GB archive from the frozen dependencies and pinned model snapshots on local scratch. The CPU embedding check and the dependency import check after extraction both passed. Both CPU jobs used zero GPU time.
+
+## Verified archive recovery
+
+Kaggle accepted the private recovery with a 540-second hard timeout on two T4s. The launcher streams the archive into local scratch and verifies the SHA-256 digest before importing the runtime. The project reserved the remaining 1,080 GPU-seconds. The adaptive comparison remains unmeasured pending terminal artifacts.
 
 [Compute ledger](compute_ledger.json)
