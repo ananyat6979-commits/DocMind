@@ -9,6 +9,7 @@ import uuid
 from collections import defaultdict, deque
 from starlette.responses import JSONResponse
 from docmind.auth import authenticate
+from docmind.telemetry.tracing import record_request, span
 
 
 class BodyTooLarge(Exception):
@@ -40,7 +41,15 @@ class RequestMonitor:
     async def __call__(self, request, call_next):
         from docmind.tenancy import PRINCIPAL
         token=PRINCIPAL.set(None)
-        try:return await self._dispatch(request,call_next)
+        try:
+            with span(request.method, kind="server") as current:
+                response = await self._dispatch(request,call_next)
+                if current is not None:
+                    route = getattr(request.scope.get("route"),"path","unmatched")
+                    current.update_name(f"{request.method} {route}")
+                    current.set_attribute("http.response.status_code", response.status_code)
+                    current.set_attribute("docmind.request_id", request.state.request_id)
+                return response
         finally:PRINCIPAL.reset(token)
 
     async def _dispatch(self, request, call_next):
@@ -75,7 +84,8 @@ class RequestMonitor:
                         def shared_quota():
                             with connect(scope) as conn:
                                 return conn.execute("SELECT take_quota(?,?,?,?) AS allowed",(principal.key_id,hashlib.sha256(peer.encode()).hexdigest(),self.limit,self.ip_limit)).fetchone()['allowed']
-                        try:allowed=await run_in_threadpool(shared_quota)
+                        try:
+                            with span("take_quota"):allowed=await run_in_threadpool(shared_quota)
                         except Exception:
                             logging.getLogger(__name__).error('Shared quota backend unavailable; request_id=%s',request_id)
                             response=JSONResponse({'detail':'Quota backend unavailable'},status_code=503)
@@ -115,8 +125,11 @@ class RequestMonitor:
             self.counts[str(response.status_code)] += 1
             observed_principal=getattr(request.state,'principal',None)
             if observed_principal:self.tenant_counts[observed_principal.tenant_id][str(response.status_code)] += 1
+        # A path that matched no route is client text, so it must not become a metric label.
+        matched = getattr(request.scope.get("route"),"path",None)
+        record_request(matched or "unmatched", response.status_code, time.perf_counter()-started)
         logging.getLogger("docmind.requests").info(json.dumps({"request_id":request_id,"method":request.method,
-            "route":getattr(request.scope.get("route"),"path",request.url.path),"status":response.status_code,
+            "route":matched or request.url.path,"status":response.status_code,
             "actor_id":getattr(getattr(request.state,"principal",None),"actor_id",None),
             "tenant_id":getattr(getattr(request.state,"principal",None),"tenant_id",None),
             "latency_ms":round((time.perf_counter()-started)*1000,2)}))

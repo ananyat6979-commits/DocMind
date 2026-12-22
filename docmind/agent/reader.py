@@ -10,6 +10,7 @@ from docmind.evidence import parse_payload, untrusted_json, validate_claims
 from docmind.llm.execution import CompletionSession, cpu_work
 from docmind.models import AgentResponse
 from docmind.review.release import apply_policy
+from docmind.telemetry.tracing import span
 
 logger = logging.getLogger(__name__)
 
@@ -43,7 +44,8 @@ class CitedReader:
         owned = backend is None
         try:
             async with asyncio.timeout(seconds):
-                sources = await cpu_work(self.retriever.search, question, file_ids=file_ids)
+                with span("retrieve"):
+                    sources = await cpu_work(self.retriever.search, question, file_ids=file_ids)
                 if not sources:
                     session = CompletionSession(None, started + seconds)
                     return await cpu_work(
@@ -58,8 +60,10 @@ class CitedReader:
                 session = CompletionSession(backend, started + seconds)
                 messages = [{"role":"system","content":SYSTEM}, {"role":"user","content":untrusted_json({
                     "question":question,"untrusted_evidence":[{"chunk_id":r.chunk.chunk_id,"text":r.chunk.content} for r in sources]})}]
-                raw = await session.complete(messages, temperature=0, max_tokens=self.output_tokens)
-                return await cpu_work(self.assemble, question, sources, raw, started, session, file_ids)
+                with span("generate", kind="client"):
+                    raw = await session.complete(messages, temperature=0, max_tokens=self.output_tokens)
+                with span("check_quotes"):
+                    return await cpu_work(self.assemble, question, sources, raw, started, session, file_ids)
         finally:
             if owned and hasattr(backend, "aclose"):
                 try:await backend.aclose()

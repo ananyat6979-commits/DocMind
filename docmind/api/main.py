@@ -62,6 +62,7 @@ from docmind.retrieval.hybrid import HybridRetriever
 from docmind.review.store import DECISIONS, ReviewStore, SelfReview
 from docmind.store import CorpusStore, EmbeddingModelMismatch
 from docmind.telemetry.events import EventLog
+from docmind.telemetry.tracing import span
 from docmind.tenancy import data_root, database_scope
 
 logger = logging.getLogger(__name__)
@@ -567,9 +568,10 @@ async def _query_impl(req: QueryRequest, request: Request):
 
     reviews = await cpu_work(get_reviews)
     try:
-        status = await cpu_work(
-            reviews.record, resp, user=request.state.principal.actor_id
-        )
+        with span("save_draft"):
+            status = await cpu_work(
+                reviews.record, resp, user=request.state.principal.actor_id
+            )
     except ValueError:
         raise HTTPException(
             status_code=409,

@@ -14,6 +14,7 @@ from docmind.config import CONFIG
 from docmind.llm.base import BaseLLM
 from docmind.llm.execution import CapacityExceeded, DeadlineExceeded, ProviderUnavailable
 from docmind.llm.groq_client import EmptyCompletion, ModelUnavailable, _retry_after, clean_completion
+from docmind.telemetry.tracing import trace_headers
 
 DEFAULT_TIMEOUT_SECONDS = 30.0
 
@@ -46,7 +47,8 @@ class GatewayLLM(BaseLLM):
         status = "error"
         try:
             async with asyncio.timeout(remaining):
-                response = await self._client.post("/v1/chat/completions", json=request, timeout=remaining)
+                response = await self._client.post("/v1/chat/completions", json=request, timeout=remaining,
+                                                   headers=trace_headers())
             text = self._read(response)
             status = "completed"
             return text
