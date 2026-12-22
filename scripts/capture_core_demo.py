@@ -75,7 +75,7 @@ def capture(out):
     def shot(page,description):
         index=len(frames)+1;raw=out/('ui-'+str(index)+'.png');page.screenshot(path=str(raw))
         with Image.open(raw) as original:
-            image=Image.new('RGB',(original.width,original.height+94),'#15243a');image.paste(original,(0,56))
+            image=Image.new('RGB',(original.width,original.height+94),'#1a2682');image.paste(original,(0,56))
             draw=ImageDraw.Draw(image);draw.text((20,15),description,fill='white',font=font)
             draw.text((20,original.height+65),'Synthetic sources | Real E5 retrieval | Extractive demo reader | No human decisions',fill='white',font=font)
             image.save(out/('frame-'+str(index)+'.png'));frames.append(image.copy());descriptions.append(description)
@@ -104,6 +104,7 @@ def capture(out):
             question.fill('पुस्तकालय की सामान्य ऋण अवधि कितने दिन है?')
             page.get_by_role('button',name='Ask',exact=True).click()
             page.get_by_text('This response is not released.',exact=True).wait_for(timeout=60000)
+            page.locator('[data-test-script-state="notRunning"]').wait_for(timeout=30000)
             shot(page,'5 / 6  The unvalidated Hindi answer stays held')
             page.get_by_role('button',name='Sign out',exact=True).click();access.wait_for(timeout=30000)
             access.fill(credentials['keys']['reviewer']);access.press('Enter')
