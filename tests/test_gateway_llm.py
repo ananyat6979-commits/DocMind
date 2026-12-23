@@ -158,7 +158,8 @@ def test_finished_question_frees_its_place(monkeypatch):
 
 def test_lost_database_is_a_refusal_and_not_an_error(monkeypatch):
     psycopg = pytest.importorskip("psycopg")
-    response = ask_with(monkeypatch, psycopg.OperationalError("connection refused"))
-    assert response.status_code == 503
-    assert response.headers["retry-after"] == "5"
+    for failure in (psycopg.OperationalError("connection refused"), psycopg.errors.TooManyConnections("full")):
+        response = ask_with(monkeypatch, failure)
+        assert response.status_code == 503
+        assert response.headers["retry-after"] == "5"
     assert ask_with(monkeypatch, psycopg.errors.QueryCanceled("statement timeout")).status_code == 500

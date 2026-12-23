@@ -47,6 +47,7 @@ from docmind.agent.reader import CitedReActReader, CitedReader
 from docmind.config import CONFIG
 from docmind.ingestion.loader import LOADERS, UnusablePdfTextError
 from docmind.ingestion.pipeline import ingest
+from docmind.liveness import DATABASE
 from docmind.llm.execution import (
     CapacityExceeded,
     DeadlineExceeded,
@@ -58,7 +59,7 @@ from docmind.llm.groq_client import (
     ModelUnavailable,
     RateLimitExhausted,
 )
-from docmind.postgres import database_unreachable
+from docmind.postgres import DatabaseScope, database_unreachable, ping
 from docmind.retrieval.hybrid import HybridRetriever
 from docmind.review.store import DECISIONS, ReviewStore, SelfReview
 from docmind.store import CorpusStore, EmbeddingModelMismatch
@@ -71,13 +72,23 @@ logging.basicConfig(level=logging.INFO)
 
 
 @asynccontextmanager
+async def _watching(*watches):
+    """Run these until the block ends."""
+    tasks = [asyncio.create_task(watch) for watch in watches]
+    try:
+        yield
+    finally:
+        for task in tasks:
+            task.cancel()
+        await asyncio.gather(*tasks, return_exceptions=True)
+
+
+@asynccontextmanager
 async def lifespan(app):
     from docmind.jobs import IngestionQueue
 
     if os.getenv("DOCMIND_DATABASE_URL"):
         import json
-
-        from docmind.postgres import DatabaseScope
 
         records = json.loads(
             Path(os.environ["DOCMIND_CREDENTIALS_FILE"]).read_text(encoding="utf-8-sig")
@@ -95,8 +106,10 @@ async def lifespan(app):
         }
         for queue in app.state.tenant_queues.values():
             queue.start()
+        scope = DatabaseScope(os.environ["DOCMIND_DATABASE_URL"], min(tenants))
         try:
-            yield
+            async with _watching(DATABASE.watch(lambda: asyncio.to_thread(ping, scope))):
+                yield
         finally:
             for queue in app.state.tenant_queues.values():
                 queue.close()

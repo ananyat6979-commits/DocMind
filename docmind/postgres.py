@@ -2,6 +2,9 @@
 from contextlib import contextmanager
 from dataclasses import dataclass, replace, field
 import re
+from typing import Any
+
+from docmind.liveness import ServiceLost
 
 
 @dataclass(frozen=True)
@@ -23,14 +26,15 @@ class LeaseLost(RuntimeError):
 
 
 def database_unreachable(exc: BaseException) -> bool:
-    """Whether a request failed because PostgreSQL refused or dropped the connection."""
+    """Whether a request failed because PostgreSQL refused, dropped or stopped answering it."""
+    if isinstance(exc,ServiceLost):return True
     try:
         import psycopg
     except ImportError:
         return False
     # Timeouts and lock conflicts share the base class, but carry an SQL state.
-    # Class 57P is a server that is shutting down or starting.
-    return isinstance(exc,psycopg.OperationalError) and (exc.sqlstate is None or exc.sqlstate.startswith("57P"))
+    # Class 57P is a server that is shutting down or starting, 53 one without a free connection, memory or disk.
+    return isinstance(exc,psycopg.OperationalError) and (exc.sqlstate is None or exc.sqlstate.startswith(("57P","53")))
 
 
 class Record(dict):
@@ -97,6 +101,8 @@ class Connection:
 # Opening a connection costs more than most statements, so each process keeps a few.
 MAX_IDLE_CONNECTIONS = 16
 _idle: dict[str, list] = {}
+# A server that vanishes without closing its connections is given up after about ten seconds.
+_KEEPALIVE: dict[str, Any] = {"keepalives_idle": 4, "keepalives_interval": 2, "keepalives_count": 3, "tcp_user_timeout": 10_000}
 
 
 def _begin(raw,scope):
@@ -122,10 +128,15 @@ def _checkout(scope):
             return raw
         except psycopg.OperationalError:raw.close()  # The server went away while it was idle.
         except BaseException:raw.close();raise
-    raw=psycopg.connect(scope.dsn,row_factory=row_factory,connect_timeout=10,prepare_threshold=None)
+    raw=psycopg.connect(scope.dsn,row_factory=row_factory,connect_timeout=10,prepare_threshold=None,**_KEEPALIVE)
     try:_begin(raw,scope)
     except BaseException:raw.close();raise
     return raw
+
+
+def ping(scope):
+    """Return once the database has answered a statement."""
+    with connect(scope) as conn:conn.execute("SELECT 1")
 
 
 @contextmanager

@@ -9,6 +9,7 @@ import uuid
 from collections import defaultdict, deque
 from starlette.responses import JSONResponse
 from docmind.auth import authenticate
+from docmind.liveness import DATABASE
 from docmind.postgres import database_unreachable
 from docmind.telemetry.tracing import record_request, span
 
@@ -80,7 +81,7 @@ class RequestMonitor:
                 PRINCIPAL.set(principal)
                 if request.url.path != "/metrics":
                     if os.getenv('DOCMIND_DATABASE_URL'):
-                        from starlette.concurrency import run_in_threadpool
+                        from anyio import to_thread
                         from docmind.tenancy import database_scope
                         from docmind.db import connect
                         scope=database_scope()
@@ -88,7 +89,9 @@ class RequestMonitor:
                             with connect(scope) as conn:
                                 return conn.execute("SELECT take_quota(?,?,?,?) AS allowed",(principal.key_id,hashlib.sha256(peer.encode()).hexdigest(),self.limit,self.ip_limit)).fetchone()['allowed']
                         try:
-                            with span("take_quota"):allowed=await run_in_threadpool(shared_quota)
+                            with span("take_quota"):
+                                async with DATABASE.needed():
+                                    allowed=await to_thread.run_sync(shared_quota,abandon_on_cancel=True)
                         except Exception:
                             logging.getLogger(__name__).error('Shared quota backend unavailable; request_id=%s',request_id)
                             response=JSONResponse({'detail':'Quota backend unavailable'},status_code=503,headers={'Retry-After':'5'})
