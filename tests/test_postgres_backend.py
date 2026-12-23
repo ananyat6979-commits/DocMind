@@ -246,3 +246,10 @@ def test_connection_lost_while_idle_is_replaced(scopes):
     # The lost one is on top once the live one is taken.
     with connect(scopes[0]),connect(scopes[0]) as conn:
         assert conn.execute("SELECT pg_backend_pid() AS pid").fetchone()['pid']!=lost
+
+
+def test_the_server_soon_drops_a_client_that_vanished(scopes):
+    # A client cut off from the network cannot close its transaction, whose locks would block every quota check.
+    with connect(scopes[0]) as conn:
+        seconds=[int(conn.execute('SHOW tcp_keepalives_'+name).fetchone()[0]) for name in ('idle','interval','count')]
+    assert 0<seconds[0]+seconds[1]*seconds[2]<=10

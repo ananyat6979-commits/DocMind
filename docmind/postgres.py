@@ -101,8 +101,11 @@ class Connection:
 # Opening a connection costs more than most statements, so each process keeps a few.
 MAX_IDLE_CONNECTIONS = 16
 _idle: dict[str, list] = {}
-# A server that vanishes without closing its connections is given up after about ten seconds.
-_KEEPALIVE: dict[str, Any] = {"keepalives_idle": 4, "keepalives_interval": 2, "keepalives_count": 3, "tcp_user_timeout": 10_000}
+# When the network between them is cut, both sides give the connection up after about ten seconds.
+# By default the server would keep a transaction open for two hours, and with it the lock that every quota check needs.
+_KEEPALIVE: dict[str, Any] = {
+    "keepalives_idle": 4, "keepalives_interval": 2, "keepalives_count": 3, "tcp_user_timeout": 10_000,
+    "options": "-c tcp_keepalives_idle=4 -c tcp_keepalives_interval=2 -c tcp_keepalives_count=3 -c tcp_user_timeout=10000"}
 
 
 def _begin(raw,scope):
