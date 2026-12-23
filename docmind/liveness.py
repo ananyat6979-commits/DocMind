@@ -1,9 +1,9 @@
 """Notice when a service this process depends on stops answering.
 
 A frozen service still accepts connections, so a request to it only waits, and no
-error ever arrives. While the API runs, it therefore asks each service for a sign
-of life every second. When one stays silent, everything that waits for it leaves at
-once, and new work is refused until it answers again.
+error ever arrives. While the API runs, it therefore keeps asking each service for a
+sign of life. When one stays silent, everything that waits for it leaves at once, and
+new work is refused until it answers again.
 """
 import asyncio
 import logging
@@ -12,8 +12,9 @@ from contextlib import asynccontextmanager
 
 logger = logging.getLogger(__name__)
 
-CHECK_EVERY_SECONDS = 1.0
-SILENT_AFTER_SECONDS = 2.0
+# Together, two seconds are the longest that a question waits for a service that froze.
+CHECK_EVERY_SECONDS = 0.5
+SILENT_AFTER_SECONDS = 1.5
 
 
 class ServiceLost(RuntimeError):
@@ -22,7 +23,8 @@ class ServiceLost(RuntimeError):
 
 class ServiceClosed(RuntimeError):
     """Raised by a check when the service refuses new connections. If it was killed, the work
-    that waits for it has failed already. If it is stopping in good order, that work still finishes."""
+    that waits for it has failed already. If it is stopping in good order, that work still finishes.
+    Windows takes two seconds to report a refusal, so there a stopping service counts as silent."""
 
 
 class Service:

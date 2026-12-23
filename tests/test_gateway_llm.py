@@ -147,6 +147,8 @@ def test_a_question_leaves_a_gateway_that_freezes(ask_two):
 
 def test_a_gateway_that_stops_in_good_order_finishes_its_questions(monkeypatch):
     monkeypatch.setattr(liveness, "CHECK_EVERY_SECONDS", 0.005)
+    for module in (liveness, gateway):  # Windows reports a refused connection after two seconds.
+        monkeypatch.setattr(module, "SILENT_AFTER_SECONDS", 8)
     monkeypatch.setattr(CONFIG.llm, "provider", "gateway")
     monkeypatch.setattr(CONFIG.llm, "groq_model", "small")
 
@@ -166,7 +168,7 @@ def test_a_gateway_that_stops_in_good_order_finishes_its_questions(monkeypatch):
         url = f"http://127.0.0.1:{server.sockets[0].getsockname()[1]}"
         monkeypatch.setattr(CONFIG.llm, "gateway_url", url)
         watch = asyncio.create_task(gateway.watch_gateways())
-        answer = await GatewayLLM().acomplete(MESSAGES, deadline=time.monotonic() + 5)
+        answer = await GatewayLLM().acomplete(MESSAGES, deadline=time.monotonic() + 10)
         watch.cancel()
         return answer
     assert asyncio.run(scenario()) == "finished"

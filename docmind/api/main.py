@@ -26,8 +26,9 @@ import os
 import threading
 import time
 import uuid
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import asynccontextmanager
-from functools import lru_cache
+from functools import lru_cache, partial
 from pathlib import Path
 from typing import Annotated, List, Literal, Optional
 
@@ -70,7 +71,7 @@ from docmind.tenancy import data_root, database_scope
 
 logger = logging.getLogger(__name__)
 logging.basicConfig(level=logging.INFO)
-# It logs every request, and the gateways are checked every second.
+# It logs every request, and the gateways are checked twice a second.
 logging.getLogger("httpx").setLevel(logging.WARNING)
 
 
@@ -110,10 +111,13 @@ async def lifespan(app):
         for queue in app.state.tenant_queues.values():
             queue.start()
         scope = DatabaseScope(os.environ["DOCMIND_DATABASE_URL"], min(tenants))
+        # In its own thread, so that a check never queues behind the questions' work.
+        own_thread = ThreadPoolExecutor(1)
+        check = partial(
+            asyncio.get_running_loop().run_in_executor, own_thread, ping, scope
+        )
         try:
-            async with _watching(
-                DATABASE.watch(lambda: asyncio.to_thread(ping, scope)), watch_gateways()
-            ):
+            async with _watching(DATABASE.watch(check), watch_gateways()):
                 yield
         finally:
             for queue in app.state.tenant_queues.values():
