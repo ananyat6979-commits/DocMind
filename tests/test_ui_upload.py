@@ -64,7 +64,7 @@ def test_ui_upload_passes_language_and_shows_extraction_failure(
     assert action in [widget.value for widget in app.sidebar.caption]
 
 
-def test_an_outage_says_when_to_retry_and_keeps_the_person_signed_in(monkeypatch):
+def test_an_outage_says_when_to_retry_and_keeps_the_person_and_their_question(monkeypatch):
     service = {"status": 503, "detail": "The database is not answering"}
 
     def respond(request, timeout):
@@ -88,6 +88,14 @@ def test_an_outage_says_when_to_retry_and_keeps_the_person_signed_in(monkeypatch
     app.button[0].click().run()
     assert not app.error and not app.exception
     assert any("reader" in caption.value for caption in app.sidebar.caption)
+
+    service["status"] = 503
+    app.text_input[0].set_value("Why?")
+    next(button for button in app.button if button.label == "Ask").click().run()
+    assert app.error and not app.text_input
+    service["status"] = 200
+    app.button[0].click().run()
+    assert app.text_input[0].value == "Why?"
 
     service.update(status=401, detail="Invalid or missing X-API-Key")
     app.run()
