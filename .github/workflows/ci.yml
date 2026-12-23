@@ -25,7 +25,8 @@ jobs:
       - name: Install (offline test deps only, no model downloads)
         run: |
           pip install numpy faiss-cpu pypdfium2 python-docx fastapi httpx python-multipart \
-                      streamlit python-dotenv tqdm pytest pyyaml ruff mypy regex lingua-language-detector==2.1.1
+                      streamlit python-dotenv tqdm pytest pyyaml ruff mypy regex lingua-language-detector==2.1.1 \
+                      opentelemetry-sdk opentelemetry-exporter-otlp-proto-http
       - name: Syntax and undefined-name checks
         run: ruff check docmind scripts tests benchmarks
       - name: Strong lint for repaired runtime paths

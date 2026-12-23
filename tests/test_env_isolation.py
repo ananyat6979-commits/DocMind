@@ -28,3 +28,7 @@ def test_test_mode_does_not_read_dotenv_and_ignores_a_real_key():
 
 def test_normal_mode_still_loads_dotenv():
     assert _run({"GROQ_API_KEY": "x"}, remove=("DOCMIND_TEST_MODE",)) == ["1", "groq"]
+
+
+def test_gateway_is_used_only_when_named():
+    assert _run({"DOCMIND_TEST_MODE": "1", "DOCMIND_LLM_PROVIDER": "gateway"}) == ["0", "gateway"]

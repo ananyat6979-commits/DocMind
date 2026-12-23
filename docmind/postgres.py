@@ -2,6 +2,9 @@
 from contextlib import contextmanager
 from dataclasses import dataclass, replace, field
 import re
+from typing import Any
+
+from docmind.liveness import ServiceLost
 
 
 @dataclass(frozen=True)
@@ -20,6 +23,18 @@ class DatabaseScope:
 
 class LeaseLost(RuntimeError):
     pass
+
+
+def database_unreachable(exc: BaseException) -> bool:
+    """Whether a request failed because PostgreSQL refused, dropped or stopped answering it."""
+    if isinstance(exc,ServiceLost):return True
+    try:
+        import psycopg
+    except ImportError:
+        return False
+    # Timeouts and lock conflicts share the base class, but carry an SQL state.
+    # Class 57P is a server that is shutting down or starting, 53 one without a free connection, memory or disk.
+    return isinstance(exc,psycopg.OperationalError) and (exc.sqlstate is None or exc.sqlstate.startswith(("57P","53")))
 
 
 class Record(dict):
@@ -83,16 +98,61 @@ class Connection:
         if not row:raise LeaseLost("Ingestion lease expired or replaced")
 
 
+# Opening a connection costs more than most statements, so each process keeps a few.
+MAX_IDLE_CONNECTIONS = 16
+_idle: dict[str, list] = {}
+# When the network between them is cut, both sides give the connection up after about ten seconds.
+# By default the server would keep a transaction open for two hours, and with it the lock that every quota check needs.
+_KEEPALIVE: dict[str, Any] = {
+    "keepalives_idle": 4, "keepalives_interval": 2, "keepalives_count": 3, "tcp_user_timeout": 10_000,
+    "options": "-c tcp_keepalives_idle=4 -c tcp_keepalives_interval=2 -c tcp_keepalives_count=3 -c tcp_user_timeout=10000"}
+
+
+def _begin(raw,scope):
+    """Start the transaction. Its settings, tenant included, end with it."""
+    unsafe=raw.execute("""SELECT rolsuper OR rolbypassrls AS unsafe,
+        set_config('search_path','docmind,public,pg_catalog',true),
+        set_config('docmind.tenant',%s,true),
+        set_config('statement_timeout','15000',true),
+        set_config('lock_timeout','5000',true)
+        FROM pg_roles WHERE rolname=current_user""",(scope.tenant,)).fetchone()["unsafe"]
+    if unsafe:raise RuntimeError("Runtime database role must not bypass row policies")
+
+
+def _checkout(scope):
+    import psycopg
+    idle=_idle.setdefault(scope.dsn,[])
+    while True:
+        # list.pop is atomic, so two threads never receive the same connection.
+        try:raw=idle.pop()
+        except IndexError:break
+        try:
+            _begin(raw,scope)
+            return raw
+        except psycopg.OperationalError:raw.close()  # The server went away while it was idle.
+        except BaseException:raw.close();raise
+    raw=psycopg.connect(scope.dsn,row_factory=row_factory,connect_timeout=10,prepare_threshold=None,**_KEEPALIVE)
+    try:_begin(raw,scope)
+    except BaseException:raw.close();raise
+    return raw
+
+
+def ping(scope):
+    """Return once the database has answered a statement."""
+    with connect(scope) as conn:conn.execute("SELECT 1")
+
+
 @contextmanager
 def connect(scope):
-    import psycopg
-    with psycopg.connect(scope.dsn,row_factory=row_factory,connect_timeout=10,prepare_threshold=None) as raw:
-        role=raw.execute("SELECT rolsuper,rolbypassrls FROM pg_roles WHERE rolname=current_user").fetchone()
-        if role["rolsuper"] or role["rolbypassrls"]:raise RuntimeError("Runtime database role must not bypass row policies")
-        raw.execute("SELECT set_config('search_path','docmind,public,pg_catalog',true)")
-        raw.execute("SELECT set_config('docmind.tenant',%s,true)",(scope.tenant,))
-        raw.execute("SELECT set_config('statement_timeout','15000',true)")
-        raw.execute("SELECT set_config('lock_timeout','5000',true)")
+    raw=_checkout(scope)
+    try:
         conn=Connection(raw,scope);conn.check_lease()
         yield conn
         conn.check_lease()
+        raw.commit()
+    except BaseException:
+        raw.close()  # Closing rolls back, and leaves nothing behind for the next user.
+        raise
+    idle=_idle[scope.dsn]
+    if len(idle)<MAX_IDLE_CONNECTIONS:idle.append(raw)
+    else:raw.close()

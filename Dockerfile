@@ -17,6 +17,9 @@ RUN pip install --require-hashes -r /app/locks/cpu-linux-py311.txt --extra-index
 COPY locks/postgres.txt /app/locks/postgres.txt
 RUN pip install --require-hashes -r /app/locks/postgres.txt
 
+COPY locks/telemetry.txt /app/locks/telemetry.txt
+RUN pip install --require-hashes -r /app/locks/telemetry.txt
+
 COPY requirements.txt .
 
 

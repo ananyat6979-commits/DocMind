@@ -41,13 +41,20 @@ def render():
         except urllib.error.HTTPError as exc:
             try: detail=json.load(exc).get("detail","Request rejected")
             except (ValueError,AttributeError): detail="Request rejected"
+            wait=exc.headers.get("Retry-After")
+            if wait: detail=f"{detail}. Try again in {'a second' if wait=='1' else wait+' seconds'}."
             raise ValueError(str(detail)) from exc
         except OSError as exc:raise ValueError("The document service is unavailable") from exc
+    st.session_state.access_key=token
+    # Streamlit forgets a field that one run of the page does not show. An outage must not lose the question.
+    if "asked" in st.session_state:st.session_state.asked=st.session_state.asked
     try: principal=request("GET","/whoami")
     except ValueError as exc:
-        sign_in("That key was not accepted." if "X-API-Key" in str(exc) else str(exc))
+        if "X-API-Key" in str(exc): sign_in("That key was not accepted.")
+        else:
+            # A short outage must not sign anyone out. The button runs the page again.
+            st.error(str(exc));st.button("Try again")
         return
-    st.session_state.access_key=token
     st.sidebar.header("DocMind")
     st.sidebar.caption("Signed in as "+principal["actor_id"])
     if st.sidebar.button("Sign out"):
@@ -59,7 +66,7 @@ def render():
     if st.session_state.get("response_actor")!=principal["actor_id"]:
         st.session_state.response_ids = []
         st.session_state.response_actor = principal["actor_id"]
-        st.session_state.pop("ingestion_job", None)
+        for key in ("ingestion_job","asked"):st.session_state.pop(key,None)
     roles=principal["roles"]
     try:
         documents=request("GET","/documents")
@@ -103,7 +110,7 @@ def render():
             st.info("The library is empty. Someone who can add documents needs to upload one first.")
         selected=st.multiselect("Search documents",list(options),format_func=lambda value:options[value],placeholder="All documents")
         with st.form("query",border=False):
-            asked=st.text_input("Ask a question",max_chars=2000)
+            asked=st.text_input("Ask a question",max_chars=2000,key="asked")
             submitted=st.form_submit_button("Ask",type="primary")
         if submitted and asked.strip():
             result=request("POST","/query",{"question":asked,"file_ids":selected or None})

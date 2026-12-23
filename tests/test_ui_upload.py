@@ -2,6 +2,8 @@
 
 import io
 import json
+from email.message import Message
+from urllib.error import HTTPError
 from urllib.parse import urlsplit
 
 import pytest
@@ -60,3 +62,42 @@ def test_ui_upload_passes_language_and_shows_extraction_failure(
     assert uploaded_queries == [query]
     assert message in [widget.value for widget in app.sidebar.warning]
     assert action in [widget.value for widget in app.sidebar.caption]
+
+
+def test_an_outage_says_when_to_retry_and_keeps_the_person_and_their_question(monkeypatch):
+    service = {"status": 503, "detail": "The database is not answering"}
+
+    def respond(request, timeout):
+        assert request.get_header("X-api-key") == "test-key"
+        if service["status"] != 200:
+            headers = Message()
+            if service["status"] == 503:
+                headers["Retry-After"] = "5"
+            body = io.BytesIO(json.dumps({"detail": service["detail"]}).encode())
+            raise HTTPError(request.full_url, service["status"], "", headers, body)
+        if urlsplit(request.full_url).path == "/whoami":
+            return io.BytesIO(b'{"actor_id": "reader", "roles": []}')
+        return io.BytesIO(b"[]")
+
+    monkeypatch.setattr("urllib.request.urlopen", respond)
+    app = AppTest.from_string("from docmind.ui_remote import render\nrender()", default_timeout=15).run()
+    app.text_input[0].set_value("test-key").run()
+    assert [error.value for error in app.error] == ["The database is not answering. Try again in 5 seconds."]
+
+    service["status"] = 200
+    app.button[0].click().run()
+    assert not app.error and not app.exception
+    assert any("reader" in caption.value for caption in app.sidebar.caption)
+
+    service["status"] = 503
+    app.text_input[0].set_value("Why?")
+    next(button for button in app.button if button.label == "Ask").click().run()
+    assert app.error and not app.text_input
+    service["status"] = 200
+    app.button[0].click().run()
+    assert app.text_input[0].value == "Why?"
+
+    service.update(status=401, detail="Invalid or missing X-API-Key")
+    app.run()
+    assert [error.value for error in app.error] == ["That key was not accepted."]
+    assert "access_key" not in app.session_state

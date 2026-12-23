@@ -300,4 +300,7 @@ def get_llm(model: Optional[str] = None) -> BaseLLM:
         return DemoLLM()
     if CONFIG.llm.provider == "groq":
         return GroqLLM(model=model)
+    if CONFIG.llm.provider == "gateway":
+        from docmind.llm.gateway import GatewayLLM
+        return GatewayLLM(model=model)
     raise ValueError(f"Unknown LLM provider: {CONFIG.llm.provider}")

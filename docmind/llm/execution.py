@@ -6,13 +6,20 @@ import time
 import weakref
 from typing import Any
 
+from docmind.liveness import DATABASE
+
 
 class DeadlineExceeded(TimeoutError):
     pass
 
 
 class CapacityExceeded(RuntimeError):
-    pass
+    retry_after: float | None = None
+
+
+class ProviderUnavailable(RuntimeError):
+    """The generation service did not complete the request."""
+    retry_after: float | None = None
 
 
 _LOCK = threading.Lock()
@@ -29,14 +36,15 @@ def limit(name, capacity):
 
 async def cpu_work(function, *args, **kwargs):
     semaphore = limit("cpu", 2)
-    await semaphore.acquire()
-    task = asyncio.create_task(asyncio.to_thread(function, *args, **kwargs))
-    def finished(completed):
-        semaphore.release()
-        if not completed.cancelled():completed.exception()
-    task.add_done_callback(finished)
-    # A deadline cancels the waiter, never pretends the native worker stopped.
-    return await asyncio.shield(task)
+    async with DATABASE.needed():  # Almost every step here reads or writes it.
+        await semaphore.acquire()
+        task = asyncio.create_task(asyncio.to_thread(function, *args, **kwargs))
+        def finished(completed):
+            semaphore.release()
+            if not completed.cancelled():completed.exception()
+        task.add_done_callback(finished)
+        # A deadline cancels the waiter, never pretends the native worker stopped.
+        return await asyncio.shield(task)
 
 
 @dataclass

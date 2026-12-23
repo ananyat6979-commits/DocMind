@@ -26,8 +26,9 @@ import os
 import threading
 import time
 import uuid
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import asynccontextmanager
-from functools import lru_cache
+from functools import lru_cache, partial
 from pathlib import Path
 from typing import Annotated, List, Literal, Optional
 
@@ -47,20 +48,43 @@ from docmind.agent.reader import CitedReActReader, CitedReader
 from docmind.config import CONFIG
 from docmind.ingestion.loader import LOADERS, UnusablePdfTextError
 from docmind.ingestion.pipeline import ingest
-from docmind.llm.execution import CapacityExceeded, DeadlineExceeded, cpu_work
+from docmind.liveness import DATABASE
+from docmind.llm.execution import (
+    CapacityExceeded,
+    DeadlineExceeded,
+    ProviderUnavailable,
+    cpu_work,
+)
+from docmind.llm.gateway import watch_gateways
 from docmind.llm.groq_client import (
     EmptyCompletion,
     ModelUnavailable,
     RateLimitExhausted,
 )
+from docmind.postgres import DatabaseScope, database_unreachable, ping
 from docmind.retrieval.hybrid import HybridRetriever
 from docmind.review.store import DECISIONS, ReviewStore, SelfReview
 from docmind.store import CorpusStore, EmbeddingModelMismatch
 from docmind.telemetry.events import EventLog
+from docmind.telemetry.tracing import span
 from docmind.tenancy import data_root, database_scope
 
 logger = logging.getLogger(__name__)
 logging.basicConfig(level=logging.INFO)
+# It logs every request, and the gateways are checked twice a second.
+logging.getLogger("httpx").setLevel(logging.WARNING)
+
+
+@asynccontextmanager
+async def _watching(*watches):
+    """Run these until the block ends."""
+    tasks = [asyncio.create_task(watch) for watch in watches]
+    try:
+        yield
+    finally:
+        for task in tasks:
+            task.cancel()
+        await asyncio.gather(*tasks, return_exceptions=True)
 
 
 @asynccontextmanager
@@ -69,8 +93,6 @@ async def lifespan(app):
 
     if os.getenv("DOCMIND_DATABASE_URL"):
         import json
-
-        from docmind.postgres import DatabaseScope
 
         records = json.loads(
             Path(os.environ["DOCMIND_CREDENTIALS_FILE"]).read_text(encoding="utf-8-sig")
@@ -88,8 +110,15 @@ async def lifespan(app):
         }
         for queue in app.state.tenant_queues.values():
             queue.start()
+        scope = DatabaseScope(os.environ["DOCMIND_DATABASE_URL"], min(tenants))
+        # In its own thread, so that a check never queues behind the questions' work.
+        own_thread = ThreadPoolExecutor(1)
+        check = partial(
+            asyncio.get_running_loop().run_in_executor, own_thread, ping, scope
+        )
         try:
-            yield
+            async with _watching(DATABASE.watch(check), watch_gateways()):
+                yield
         finally:
             for queue in app.state.tenant_queues.values():
                 queue.close()
@@ -100,7 +129,8 @@ async def lifespan(app):
 
     sweep()
     queue.start()
-    yield
+    async with _watching(watch_gateways()):
+        yield
     queue.close()
 
 
@@ -473,19 +503,44 @@ def upload(
         cleanup(dest, get_store().db_path, release=True)
 
 
+# Questions in progress in this server process. Only the event loop changes it.
+_active_queries = 0
+# How long the latest answers took. A place frees up after about that long.
+_usual_seconds = 1.0
+
+
 @app.post(
     "/query", response_model=QueryResponse, dependencies=[Depends(require_api_key)]
 )
 async def query(req: QueryRequest, request: Request):
+    global _active_queries, _usual_seconds
     timeout = float(os.getenv("DOCMIND_QUERY_TIMEOUT_SECONDS", "30"))
+    # Past this point a question would only wait until its deadline.
+    if _active_queries >= int(os.getenv("DOCMIND_MAX_ACTIVE_QUERIES", "32")):
+        raise HTTPException(
+            status_code=503,
+            detail="Too many questions in progress",
+            headers={"Retry-After": str(max(1, round(_usual_seconds)))},
+        )
+    _active_queries += 1
+    started = time.monotonic()
     try:
         async with asyncio.timeout(timeout):
-            return await _query_impl(req, request)
+            answer = await _query_impl(req, request)
+        _usual_seconds += 0.2 * (time.monotonic() - started - _usual_seconds)
+        return answer
     except TimeoutError as exc:
         raise HTTPException(
             status_code=504,
             detail="Query deadline exceeded; narrow the document selection",
         ) from exc
+    finally:
+        _active_queries -= 1
+
+
+def _retry_headers(exc: Exception) -> dict[str, str] | None:
+    delay = getattr(exc, "retry_after", None)
+    return {"Retry-After": str(max(1, int(delay)))} if delay is not None else None
 
 
 async def _query_impl(req: QueryRequest, request: Request):
@@ -516,19 +571,22 @@ async def _query_impl(req: QueryRequest, request: Request):
             detail="Query deadline exceeded; narrow the document selection",
         ) from None
     except RateLimitExhausted as exc:
-        delay = getattr(exc, "retry_after", None)
-        headers = (
-            {"Retry-After": str(max(1, int(delay)))} if delay is not None else None
-        )
         raise HTTPException(
             status_code=429,
             detail="Provider quota exhausted; no paid fallback is enabled",
-            headers=headers,
+            headers=_retry_headers(exc),
         ) from exc
-    except (CapacityExceeded, ModelUnavailable, EmptyCompletion):
+    except (
+        CapacityExceeded,
+        ProviderUnavailable,
+        ModelUnavailable,
+        EmptyCompletion,
+    ) as exc:
+        logger.warning("Generation failed: %s: %s", type(exc).__name__, exc)
         raise HTTPException(
             status_code=503,
             detail="Generation is unavailable or busy; no paid fallback is enabled",
+            headers=_retry_headers(exc),
         ) from None
     except EmbeddingModelMismatch:
         raise HTTPException(
@@ -547,6 +605,8 @@ async def _query_impl(req: QueryRequest, request: Request):
                 status_code=503,
                 detail="Generation provider unavailable; no paid fallback is enabled",
             ) from exc
+        if database_unreachable(exc):
+            raise
         logger.exception("Reader query failed")
         raise HTTPException(
             status_code=500, detail="Query failed; consult server logs"
@@ -554,9 +614,10 @@ async def _query_impl(req: QueryRequest, request: Request):
 
     reviews = await cpu_work(get_reviews)
     try:
-        status = await cpu_work(
-            reviews.record, resp, user=request.state.principal.actor_id
-        )
+        with span("save_draft"):
+            status = await cpu_work(
+                reviews.record, resp, user=request.state.principal.actor_id
+            )
     except ValueError:
         raise HTTPException(
             status_code=409,
@@ -739,9 +800,7 @@ def cancel_ingestion(job_id: str, request: Request):
 
 @app.get("/ready", dependencies=[Depends(require_api_key)])
 def readiness():
-    if CONFIG.llm.provider != "demo" and (
-        not CONFIG.llm.groq_api_key or not CONFIG.llm.groq_model
-    ):
+    if not CONFIG.llm.configured:
         raise HTTPException(
             status_code=503, detail="Generation provider is not configured"
         )

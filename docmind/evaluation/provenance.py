@@ -13,6 +13,7 @@ from docmind.config import CONFIG
 def fingerprint(testset, verified_only=True, file_ids=None, runtime=None):
     config = asdict(CONFIG)
     config["llm"].pop("groq_api_key", None)
+    config["llm"].pop("gateway_token", None)
     config["review"].pop("reviewer_pin", None)
     try:
         revision = subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip()

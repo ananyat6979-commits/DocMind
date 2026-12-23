@@ -216,3 +216,40 @@ def test_runtime_cannot_migrate_or_disable_row_policies(scopes):
     for statement in statements:
         with pytest.raises(Exception):
             with connect(scopes[0]) as conn:conn.execute(statement)
+
+
+def test_reused_connection_keeps_nothing_from_its_last_tenant(scopes):
+    left,right=scopes
+    with connect(left) as conn:
+        backend=conn.execute("SELECT pg_backend_pid() AS pid").fetchone()['pid'];raw=conn.raw
+    assert not raw.closed and not raw.execute("SELECT current_setting('docmind.tenant',true) AS tenant").fetchone()['tenant']
+    raw.rollback()
+    with connect(right) as conn:
+        seen=conn.execute("SELECT pg_backend_pid() AS pid,current_setting('docmind.tenant') AS tenant").fetchone()
+    assert (seen['pid'],seen['tenant'])==(backend,'beta')
+
+
+def test_failed_block_rolls_back_and_drops_its_connection(scopes):
+    with pytest.raises(ZeroDivisionError):
+        with connect(scopes[0]) as conn:
+            conn.execute("INSERT INTO meta(key,value) VALUES (?,?)",("half","done"));raw=conn.raw
+            1/0
+    assert raw.closed
+    with connect(scopes[0]) as conn:
+        assert not conn.execute("SELECT 1 FROM meta WHERE key=?",("half",)).fetchone()
+
+
+def test_connection_lost_while_idle_is_replaced(scopes):
+    with connect(scopes[0]) as first:
+        with connect(scopes[0]) as second:lost=second.execute("SELECT pg_backend_pid() AS pid").fetchone()['pid']
+        first.execute("SELECT pg_terminate_backend(?)",(lost,))
+    # The lost one is on top once the live one is taken.
+    with connect(scopes[0]),connect(scopes[0]) as conn:
+        assert conn.execute("SELECT pg_backend_pid() AS pid").fetchone()['pid']!=lost
+
+
+def test_the_server_soon_drops_a_client_that_vanished(scopes):
+    # A client cut off from the network cannot close its transaction, whose locks would block every quota check.
+    with connect(scopes[0]) as conn:
+        seconds=[int(conn.execute('SHOW tcp_keepalives_'+name).fetchone()[0]) for name in ('idle','interval','count')]
+    assert 0<seconds[0]+seconds[1]*seconds[2]<=10

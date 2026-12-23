@@ -9,6 +9,9 @@ import uuid
 from collections import defaultdict, deque
 from starlette.responses import JSONResponse
 from docmind.auth import authenticate
+from docmind.liveness import DATABASE
+from docmind.postgres import database_unreachable
+from docmind.telemetry.tracing import record_request, span
 
 
 class BodyTooLarge(Exception):
@@ -40,7 +43,17 @@ class RequestMonitor:
     async def __call__(self, request, call_next):
         from docmind.tenancy import PRINCIPAL
         token=PRINCIPAL.set(None)
-        try:return await self._dispatch(request,call_next)
+        try:
+            # Liveness probes arrive every few seconds and would bury real traces.
+            if request.url.path == "/health":return await self._dispatch(request,call_next)
+            with span(request.method, kind="server") as current:
+                response = await self._dispatch(request,call_next)
+                if current is not None:
+                    route = getattr(request.scope.get("route"),"path","unmatched")
+                    current.update_name(f"{request.method} {route}")
+                    current.set_attribute("http.response.status_code", response.status_code)
+                    current.set_attribute("docmind.request_id", request.state.request_id)
+                return response
         finally:PRINCIPAL.reset(token)
 
     async def _dispatch(self, request, call_next):
@@ -68,17 +81,20 @@ class RequestMonitor:
                 PRINCIPAL.set(principal)
                 if request.url.path != "/metrics":
                     if os.getenv('DOCMIND_DATABASE_URL'):
-                        from starlette.concurrency import run_in_threadpool
+                        from anyio import to_thread
                         from docmind.tenancy import database_scope
                         from docmind.db import connect
                         scope=database_scope()
                         def shared_quota():
                             with connect(scope) as conn:
                                 return conn.execute("SELECT take_quota(?,?,?,?) AS allowed",(principal.key_id,hashlib.sha256(peer.encode()).hexdigest(),self.limit,self.ip_limit)).fetchone()['allowed']
-                        try:allowed=await run_in_threadpool(shared_quota)
+                        try:
+                            with span("take_quota"):
+                                async with DATABASE.needed():
+                                    allowed=await to_thread.run_sync(shared_quota,abandon_on_cancel=True)
                         except Exception:
                             logging.getLogger(__name__).error('Shared quota backend unavailable; request_id=%s',request_id)
-                            response=JSONResponse({'detail':'Quota backend unavailable'},status_code=503)
+                            response=JSONResponse({'detail':'The database is not answering'},status_code=503,headers={'Retry-After':'5'})
                             allowed=True
                     else:
                         with self.lock:
@@ -107,16 +123,23 @@ class RequestMonitor:
                 response = await call_next(request)
             except BodyTooLarge:
                 response = JSONResponse({"detail":"Invalid or oversized request body"},status_code=413)
-            except Exception:
-                logging.getLogger(__name__).exception("Request failed; request_id=%s",request_id)
-                response = JSONResponse({"detail":"Request failed; consult server logs"},status_code=500)
+            except Exception as exc:
+                if database_unreachable(exc):
+                    logging.getLogger(__name__).error("Database unavailable; request_id=%s",request_id)
+                    response = JSONResponse({"detail":"Database unavailable"},status_code=503,headers={"Retry-After":"5"})
+                else:
+                    logging.getLogger(__name__).exception("Request failed; request_id=%s",request_id)
+                    response = JSONResponse({"detail":"Request failed; consult server logs"},status_code=500)
         response.headers["X-Request-ID"] = request_id
         with self.lock:
             self.counts[str(response.status_code)] += 1
             observed_principal=getattr(request.state,'principal',None)
             if observed_principal:self.tenant_counts[observed_principal.tenant_id][str(response.status_code)] += 1
+        # A path that matched no route is client text, so it must not become a metric label.
+        matched = getattr(request.scope.get("route"),"path",None)
+        record_request(matched or "unmatched", response.status_code, time.perf_counter()-started)
         logging.getLogger("docmind.requests").info(json.dumps({"request_id":request_id,"method":request.method,
-            "route":getattr(request.scope.get("route"),"path",request.url.path),"status":response.status_code,
+            "route":matched or request.url.path,"status":response.status_code,
             "actor_id":getattr(getattr(request.state,"principal",None),"actor_id",None),
             "tenant_id":getattr(getattr(request.state,"principal",None),"tenant_id",None),
             "latency_ms":round((time.perf_counter()-started)*1000,2)}))

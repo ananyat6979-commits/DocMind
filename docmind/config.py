@@ -17,7 +17,11 @@ Environment overrides (all optional):
   DOCMIND_REVIEW_AUDIT_RATE fraction of confident answers sampled for human audit
   DOCMIND_REVIEWER_PIN      PIN required to open the review queue (UI and API)
   DOCMIND_API_KEY           API key required by the FastAPI service
-  DOCMIND_LLM_MODEL         generator model id on Groq (required; run scripts/list_models.py)
+  DOCMIND_LLM_MODEL         generator model id (required; for Groq, run scripts/list_models.py)
+  DOCMIND_LLM_PROVIDER      groq (default) or gateway, an OpenAI-compatible inference gateway
+  DOCMIND_GATEWAY_URL       base URL of that gateway, such as http://gateway:8080. Separate several
+                            with commas: the first one that answers is used
+  DOCMIND_GATEWAY_TOKEN     bearer token sent to the gateway (optional)
   DOCMIND_JUDGE_MODEL       RAGAS judge model id on Groq (required for evaluation)
   DOCMIND_REASONING_EFFORT  low | medium | high, only for reasoning models (generator)
   DOCMIND_JUDGE_REASONING_EFFORT  same, for the judge
@@ -90,9 +94,18 @@ class RetrieverConfig:
     min_rerank_score: Optional[float] = field(default_factory=lambda: _env_float("DOCMIND_MIN_RERANK_SCORE", None))
 
 
+def _llm_provider() -> Literal["groq", "demo", "gateway"]:
+    requested = os.getenv("DOCMIND_LLM_PROVIDER", "")
+    if requested == "gateway":   # a private service, so test mode may use it when asked by name
+        return "gateway"
+    if requested not in ("", "groq"):
+        raise ValueError("DOCMIND_LLM_PROVIDER must be groq or gateway")
+    return "demo" if TEST_MODE else "groq"   # test mode never calls the live API
+
+
 @dataclass
 class LLMConfig:
-    provider: Literal["groq", "demo"] = "demo" if TEST_MODE else "groq"   # test mode never calls the live API
+    provider: Literal["groq", "demo", "gateway"] = field(default_factory=_llm_provider)
     # No default model id on purpose: hosted model ids get retired (the original defaults were shut down
     # on 2026-08-16) and a silent default rots. Set DOCMIND_LLM_MODEL; scripts/list_models.py shows choices.
     groq_model: str = field(default_factory=lambda: os.getenv("DOCMIND_LLM_MODEL", ""))
@@ -100,8 +113,17 @@ class LLMConfig:
     max_tokens: int = field(default_factory=lambda: int(os.getenv("DOCMIND_MAX_TOKENS", "2048")))
     reasoning_effort: Optional[str] = field(default_factory=lambda: os.getenv("DOCMIND_REASONING_EFFORT") or None)
     groq_api_key: str = field(default_factory=lambda: os.getenv("GROQ_API_KEY", ""))
+    gateway_url: str = field(default_factory=lambda: os.getenv("DOCMIND_GATEWAY_URL", ""))
+    gateway_token: str = field(default_factory=lambda: os.getenv("DOCMIND_GATEWAY_TOKEN", ""), repr=False)
     max_retries: int = 6
     max_sleep_seconds: float = 120.0   # if Groq asks us to wait longer (daily cap), fail fast
+
+    @property
+    def configured(self) -> bool:
+        if self.provider == "demo":
+            return True
+        endpoint = self.gateway_url if self.provider == "gateway" else self.groq_api_key
+        return bool(endpoint and self.groq_model)
 
 
 @dataclass
