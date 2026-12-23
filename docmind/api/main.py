@@ -501,25 +501,30 @@ def upload(
 
 # Questions in progress in this server process. Only the event loop changes it.
 _active_queries = 0
+# How long the latest answers took. A place frees up after about that long.
+_usual_seconds = 1.0
 
 
 @app.post(
     "/query", response_model=QueryResponse, dependencies=[Depends(require_api_key)]
 )
 async def query(req: QueryRequest, request: Request):
-    global _active_queries
+    global _active_queries, _usual_seconds
     timeout = float(os.getenv("DOCMIND_QUERY_TIMEOUT_SECONDS", "30"))
     # Past this point a question would only wait until its deadline.
     if _active_queries >= int(os.getenv("DOCMIND_MAX_ACTIVE_QUERIES", "32")):
         raise HTTPException(
             status_code=503,
             detail="Too many questions in progress",
-            headers={"Retry-After": "1"},
+            headers={"Retry-After": str(max(1, round(_usual_seconds)))},
         )
     _active_queries += 1
+    started = time.monotonic()
     try:
         async with asyncio.timeout(timeout):
-            return await _query_impl(req, request)
+            answer = await _query_impl(req, request)
+        _usual_seconds += 0.2 * (time.monotonic() - started - _usual_seconds)
+        return answer
     except TimeoutError as exc:
         raise HTTPException(
             status_code=504,

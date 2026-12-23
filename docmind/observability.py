@@ -94,7 +94,7 @@ class RequestMonitor:
                                     allowed=await to_thread.run_sync(shared_quota,abandon_on_cancel=True)
                         except Exception:
                             logging.getLogger(__name__).error('Shared quota backend unavailable; request_id=%s',request_id)
-                            response=JSONResponse({'detail':'Quota backend unavailable'},status_code=503,headers={'Retry-After':'5'})
+                            response=JSONResponse({'detail':'The database is not answering'},status_code=503,headers={'Retry-After':'5'})
                             allowed=True
                     else:
                         with self.lock:

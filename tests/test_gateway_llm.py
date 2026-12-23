@@ -233,9 +233,10 @@ def test_question_over_the_limit_is_refused_at_once(monkeypatch):
 
     monkeypatch.setenv("DOCMIND_MAX_ACTIVE_QUERIES", "1")
     monkeypatch.setattr(main, "_active_queries", 1)
+    monkeypatch.setattr(main, "_usual_seconds", 20.3)
     response = ask_with(monkeypatch, AssertionError("must not reach the reader"))
     assert response.status_code == 503
-    assert response.headers["retry-after"] == "1"
+    assert response.headers["retry-after"] == "20"
     assert main._active_queries == 1
 
 

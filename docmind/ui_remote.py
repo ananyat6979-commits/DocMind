@@ -41,13 +41,18 @@ def render():
         except urllib.error.HTTPError as exc:
             try: detail=json.load(exc).get("detail","Request rejected")
             except (ValueError,AttributeError): detail="Request rejected"
+            wait=exc.headers.get("Retry-After")
+            if wait: detail=f"{detail}. Try again in {'a second' if wait=='1' else wait+' seconds'}."
             raise ValueError(str(detail)) from exc
         except OSError as exc:raise ValueError("The document service is unavailable") from exc
+    st.session_state.access_key=token
     try: principal=request("GET","/whoami")
     except ValueError as exc:
-        sign_in("That key was not accepted." if "X-API-Key" in str(exc) else str(exc))
+        if "X-API-Key" in str(exc): sign_in("That key was not accepted.")
+        else:
+            # A short outage must not sign anyone out. The button runs the page again.
+            st.error(str(exc));st.button("Try again")
         return
-    st.session_state.access_key=token
     st.sidebar.header("DocMind")
     st.sidebar.caption("Signed in as "+principal["actor_id"])
     if st.sidebar.button("Sign out"):
