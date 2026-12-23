@@ -84,3 +84,12 @@ def test_database_work_ends_when_the_database_is_lost(monkeypatch):
     results = asyncio.run(scenario())
     assert [type(result) for result in results] == [ServiceLost] * 3
     assert time.monotonic() - started < 5
+
+
+def test_the_server_loads_its_models_before_it_takes_questions(monkeypatch):
+    from docmind import embeddings
+    from docmind.api import main, server
+
+    assert embeddings._model is None
+    assert server.ready_app() is main.app
+    assert embeddings._model is not None
