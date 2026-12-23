@@ -28,7 +28,7 @@ Transport and indexing changes do not validate answer accuracy. Reader profiles 
 
 ## While the database is away
 
-Each API process checks PostgreSQL every second. After two seconds without an answer it refuses questions with 503 and `Retry-After`, and releases those that were waiting for the database. The same happens at once when a connection is refused. A database that is frozen, or cut off from the network, therefore cannot hold questions until their deadline. Service returns with the first check that succeeds.
+Each API process checks PostgreSQL twice a second. After 1.5 seconds without an answer it refuses questions with 503 and `Retry-After`, and releases those that were waiting for the database. The same happens at once when a connection is refused. A database that is frozen, or cut off from the network, therefore cannot hold questions until their deadline. Service returns with the first check that succeeds.
 
 ## Backup procedure and bounded restore check
 
