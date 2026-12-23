@@ -20,6 +20,11 @@ class ServiceLost(RuntimeError):
     """The service did not answer. Work that already reached it may still finish there."""
 
 
+class ServiceClosed(RuntimeError):
+    """Raised by a check when the service refuses new connections. If it was killed, the work
+    that waits for it has failed already. If it is stopping in good order, that work still finishes."""
+
+
 class Service:
     """One service. Outside the API nothing watches it, so it never counts as lost."""
 
@@ -28,11 +33,11 @@ class Service:
         self.lost = False
         self._waiting: set[asyncio.Timeout] = set()
 
-    def report(self, answers: bool) -> None:
+    def report(self, answers: bool, release: bool = True) -> None:
         if self.lost == answers:
             logger.warning("%s %s", self.name, "answers again" if answers else "stopped answering")
         self.lost = not answers
-        if self.lost:
+        if self.lost and release:
             for limit in self._waiting:
                 limit.reschedule(asyncio.get_running_loop().time())
             self._waiting.clear()
@@ -64,7 +69,8 @@ class Service:
                 if not done:
                     self.report(answers=False)
                     await asyncio.wait({answer})
-                self.report(answers=answer.exception() is None)
+                failure = answer.exception()
+                self.report(answers=failure is None, release=not isinstance(failure, ServiceClosed))
             finally:
                 answer.cancel()  # Does nothing to a finished check.
             await asyncio.sleep(CHECK_EVERY_SECONDS)

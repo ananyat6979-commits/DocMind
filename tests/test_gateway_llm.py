@@ -1,4 +1,4 @@
-"""The gateway is simulated in memory; these tests never use a network."""
+"""The gateway is simulated in memory, except where a test needs a listener that closes."""
 import asyncio
 import json
 import time
@@ -6,7 +6,9 @@ import time
 import httpx
 import pytest
 
+from docmind import liveness
 from docmind.config import CONFIG
+from docmind.llm import gateway
 from docmind.llm.execution import CapacityExceeded, CompletionSession, DeadlineExceeded, ProviderUnavailable
 from docmind.llm.gateway import GatewayLLM
 from docmind.llm.groq_client import EmptyCompletion, ModelUnavailable, get_llm
@@ -20,6 +22,7 @@ def reply(content="answer", usage=None):
 
 @pytest.fixture
 def ask(monkeypatch):
+    gateway._gateway.cache_clear()
     monkeypatch.setattr(CONFIG.llm, "gateway_url", "http://gateway:8080")
     monkeypatch.setattr(CONFIG.llm, "gateway_token", "ia-docmind")
     monkeypatch.setattr(CONFIG.llm, "groq_model", "small")
@@ -96,6 +99,88 @@ def test_a_silent_gateway_is_cut_off_at_the_query_deadline(ask):
     assert time.monotonic() - started < 5
 
 
+@pytest.fixture
+def ask_two(ask, monkeypatch):
+    """Two gateways. The first does as told, the second always answers."""
+    monkeypatch.setattr(CONFIG.llm, "gateway_url", "http://first:8080, http://second:8080/")
+
+    def run(first, seconds=5.0):
+        async def handler(request):
+            if request.url.host == "second":
+                return httpx.Response(200, json=reply("from second"))
+            return await first(request)
+        return ask(handler, seconds)
+    return run
+
+
+@pytest.mark.parametrize("failure, attempts", [
+    (httpx.ConnectError("refused"), 2), (httpx.ReadError("reset"), 2), (httpx.ConnectTimeout("no route"), 2),
+    (httpx.Response(503, headers={"Retry-After": "2"}), 2), (httpx.Response(502, headers={"Retry-After": "2"}), 2),
+    (httpx.Response(200, json=reply("from first")), 1)])
+def test_the_next_gateway_answers_when_one_is_lost(ask_two, failure, attempts):
+    async def first(request):
+        if isinstance(failure, Exception):
+            raise failure
+        return failure
+    session, call = ask_two(first)
+    assert call() == ("from first" if attempts == 1 else "from second")
+    assert session.calls == attempts
+
+
+@pytest.mark.parametrize("status, error", [(429, CapacityExceeded), (502, ProviderUnavailable)])
+def test_a_refusal_or_a_failed_generation_is_not_sent_to_another_gateway(ask_two, status, error):
+    async def first(request):
+        return httpx.Response(status)
+    session, call = ask_two(first)
+    with pytest.raises(error):
+        call()
+    assert session.calls == 1
+
+
+def test_a_question_leaves_a_gateway_that_freezes(ask_two):
+    async def freeze(request):
+        gateway._gateway("http://first:8080").report(answers=False)
+        await asyncio.sleep(30)
+    _, call = ask_two(freeze)
+    assert call() == "from second"
+
+
+def test_a_gateway_that_stops_in_good_order_finishes_its_questions(monkeypatch):
+    monkeypatch.setattr(liveness, "CHECK_EVERY_SECONDS", 0.005)
+    monkeypatch.setattr(CONFIG.llm, "provider", "gateway")
+    monkeypatch.setattr(CONFIG.llm, "groq_model", "small")
+
+    async def scenario():
+        async def serve(reader, writer):
+            asked = (await reader.readuntil(b"\r\n\r\n")).startswith(b"POST")
+            if asked:
+                server.close()  # No new connections from here on.
+                while not gateway._gateway(url).lost:
+                    await asyncio.sleep(0.005)
+                await asyncio.sleep(0.05)
+            body = json.dumps(reply("finished")).encode()
+            writer.write(b"HTTP/1.1 200 OK\r\nConnection: close\r\nContent-Length: %d\r\n\r\n" % len(body) + body)
+            await writer.drain()
+            writer.close()
+        server = await asyncio.start_server(serve, "127.0.0.1", 0)
+        url = f"http://127.0.0.1:{server.sockets[0].getsockname()[1]}"
+        monkeypatch.setattr(CONFIG.llm, "gateway_url", url)
+        watch = asyncio.create_task(gateway.watch_gateways())
+        answer = await GatewayLLM().acomplete(MESSAGES, deadline=time.monotonic() + 5)
+        watch.cancel()
+        return answer
+    assert asyncio.run(scenario()) == "finished"
+
+
+def test_no_question_is_sent_to_a_lost_gateway(ask):
+    async def lose_and_ask():
+        gateway._gateway("http://gateway:8080").report(answers=False)
+        return await GatewayLLM().acomplete(MESSAGES)
+    with pytest.raises(ProviderUnavailable) as caught:
+        asyncio.run(lose_and_ask())
+    assert caught.value.retry_after == gateway.RETRY_AFTER_SECONDS
+
+
 def test_factory_needs_an_address(monkeypatch):
     monkeypatch.setattr(CONFIG.llm, "provider", "gateway")
     monkeypatch.setattr(CONFIG.llm, "groq_model", "small")
@@ -131,11 +216,16 @@ def test_api_tells_the_caller_when_to_retry(monkeypatch, failure):
     assert response.headers["retry-after"] == "3"
 
 
-def test_gateway_without_workers_passes_on_the_retry_time(ask):
-    _, call = ask(lambda request: httpx.Response(503, headers={"Retry-After": "1"}))
+@pytest.mark.parametrize("status, retry_after", [(503, 1), (502, 1), (None, gateway.RETRY_AFTER_SECONDS)])
+def test_a_question_that_no_worker_started_says_when_to_retry(ask, status, retry_after):
+    def handler(request):
+        if status is None:
+            raise httpx.ConnectError("refused")
+        return httpx.Response(status, headers={"Retry-After": "1"})
+    _, call = ask(handler)
     with pytest.raises(ProviderUnavailable) as caught:
         call()
-    assert caught.value.retry_after == 1
+    assert caught.value.retry_after == retry_after
 
 
 def test_question_over_the_limit_is_refused_at_once(monkeypatch):

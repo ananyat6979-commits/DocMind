@@ -54,6 +54,7 @@ from docmind.llm.execution import (
     ProviderUnavailable,
     cpu_work,
 )
+from docmind.llm.gateway import watch_gateways
 from docmind.llm.groq_client import (
     EmptyCompletion,
     ModelUnavailable,
@@ -69,6 +70,8 @@ from docmind.tenancy import data_root, database_scope
 
 logger = logging.getLogger(__name__)
 logging.basicConfig(level=logging.INFO)
+# It logs every request, and the gateways are checked every second.
+logging.getLogger("httpx").setLevel(logging.WARNING)
 
 
 @asynccontextmanager
@@ -108,7 +111,9 @@ async def lifespan(app):
             queue.start()
         scope = DatabaseScope(os.environ["DOCMIND_DATABASE_URL"], min(tenants))
         try:
-            async with _watching(DATABASE.watch(lambda: asyncio.to_thread(ping, scope))):
+            async with _watching(
+                DATABASE.watch(lambda: asyncio.to_thread(ping, scope)), watch_gateways()
+            ):
                 yield
         finally:
             for queue in app.state.tenant_queues.values():
@@ -120,7 +125,8 @@ async def lifespan(app):
 
     sweep()
     queue.start()
-    yield
+    async with _watching(watch_gateways()):
+        yield
     queue.close()
 
 

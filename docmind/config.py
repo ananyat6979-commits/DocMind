@@ -19,7 +19,8 @@ Environment overrides (all optional):
   DOCMIND_API_KEY           API key required by the FastAPI service
   DOCMIND_LLM_MODEL         generator model id (required; for Groq, run scripts/list_models.py)
   DOCMIND_LLM_PROVIDER      groq (default) or gateway, an OpenAI-compatible inference gateway
-  DOCMIND_GATEWAY_URL       base URL of that gateway, such as http://gateway:8080
+  DOCMIND_GATEWAY_URL       base URL of that gateway, such as http://gateway:8080. Separate several
+                            with commas: the first one that answers is used
   DOCMIND_GATEWAY_TOKEN     bearer token sent to the gateway (optional)
   DOCMIND_JUDGE_MODEL       RAGAS judge model id on Groq (required for evaluation)
   DOCMIND_REASONING_EFFORT  low | medium | high, only for reasoning models (generator)
