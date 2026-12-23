@@ -50,6 +50,8 @@ streamlit run app.py
 python -m docmind.api.server --host 127.0.0.1 --port 8000
 ```
 
+To try it with local models and no key, use the [setup in Stratum](https://github.com/ananyat6979-commits/Stratum/tree/main/system), my model gateway. One Docker command starts DocMind with two model servers, PostgreSQL and a dashboard. That is also where I [put it under load and break parts of it](https://github.com/ananyat6979-commits/Stratum/blob/main/docs/postmortems/2026-12-22-one-worker-down.md).
+
 PDF and Word files are parsed in a separate confined service, which has to be running before you upload one. [Local setup](docs/LOCAL_SETUP.md) lists each key and how to repeat the experiments, and [deployment](docs/DOCKER_CLOUD.md) covers Docker. There is also a [PostgreSQL profile](docs/POSTGRES_DEPLOYMENT.md) with separate libraries per tenant.
 
 A signed container image is published as `ghcr.io/ananyat6979-commits/docmind@sha256:9ad5e65a22b328d596c8eb96c04235f95b4d752df6e347669ed3439ded6c0e2d` ([provenance](reports/releases/r15/deployment/image_publication.json)).
