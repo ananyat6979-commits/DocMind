@@ -18,7 +18,7 @@ QUESTIONS = {
 
 def answers(*outcomes):
     rows = [{"id": name, "article": "Pumps", "answerable": bool(QUESTIONS[name]["references"]),
-             "outcome": outcome, "answer": answer} for name, outcome, answer in outcomes]
+             "outcome": outcome, "answer": answer, "shown": answer} for name, outcome, answer in outcomes]
     reader_quality.score(rows, QUESTIONS)
     return rows
 
@@ -34,6 +34,12 @@ def answers(*outcomes):
 ])
 def test_only_not_found_is_right_where_there_is_no_answer(name, outcome, answer, f1):
     assert answers((name, outcome, answer))[0]["f1"] == f1
+
+
+@pytest.mark.parametrize(("text", "right"), [
+    ("It stays below 300 degrees.", True), ("It stays below 3000 degrees.", False), ("", False)])
+def test_a_right_answer_is_found_in_the_text_shown(text, right):
+    assert reader_quality.shows(text, ["300"]) is right
 
 
 def test_a_change_is_compared_on_the_same_questions():
@@ -63,7 +69,7 @@ def test_the_reader_of_the_api_gives_the_answers(monkeypatch):
     monkeypatch.setattr(gateway, "GatewayLLM", Model)
     rows = asyncio.run(reader_quality.ask_all(list(QUESTIONS.values()), 2, 30))
     assert [(row["outcome"], row["answer"]) for row in rows] == [("answered", "300 degrees"), ("not_found", "")]
-    assert rows[0]["quotes"] == ["literal"]
+    assert (rows[0]["quotes"], rows[0]["shown"], rows[1]["shown"]) == (["literal"], "It stays below 300 degrees.", "")
 
 
 def test_parts_are_put_together_and_a_drop_fails(tmp_path, monkeypatch, capsys):

@@ -16,6 +16,7 @@ import asyncio
 import hashlib
 import json
 import os
+import re
 import sys
 import tempfile
 import time
@@ -28,7 +29,7 @@ import numpy as np
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-from docmind.evaluation.metrics import answer_em, answer_f1, is_relevant  # noqa: E402
+from docmind.evaluation.metrics import answer_em, answer_f1, is_relevant, normalize  # noqa: E402
 
 SQUAD = "https://rajpurkar.github.io/SQuAD-explorer/dataset/dev-v2.0.json"
 SQUAD_SHA256 = "80a5225e94905956a6446d296ca1093975c4d3b3260f1d6c8f68bc2ab77182d8"
@@ -131,11 +132,12 @@ async def ask_all(questions: list[dict[str, Any]], parallel: int, seconds: float
             try:
                 answer = await CitedReader(Passages(question["passages"]), llm, seconds).arun(question["question"])
             except Exception as exc:  # A question without an answer stays in the result, as a failure.
-                row.update(outcome=type(exc).__name__, answer="")
+                row.update(outcome=type(exc).__name__, answer="", shown="")
             else:
                 outcome = "not_found" if answer.abstained else (
                     "answered" if answer.finish_reason == "final_answer" else answer.finish_reason)
                 row.update(outcome=outcome, answer=answer.short_answer or "",
+                           shown=answer.answer if outcome == "answered" else "",
                            quotes=[e["status"] for e in answer.evidence],
                            output_tokens=answer.timings.get("completion_tokens"))
             finally:
@@ -147,10 +149,19 @@ async def ask_all(questions: list[dict[str, Any]], parallel: int, seconds: float
     return list(await asyncio.gather(*map(ask, questions)))
 
 
+def shows(text: str, references: list[str]) -> bool:
+    """Whether a right answer is in the text. Whole words only, so that 3 is not found in 1923."""
+    def words(value: str) -> str:
+        return " " + " ".join(re.findall(r"\w+", normalize(value))) + " "
+
+    return any(words(reference) in words(text) for reference in references)
+
+
 def score(rows: list[dict[str, Any]], questions: dict[str, dict[str, Any]]) -> None:
     """SQuAD's own rules: overlap with the closest right answer. Where there is none, only "not found" is right."""
     for row in rows:
         references = questions[row["id"]]["references"]
+        row["found"] = float(shows(row["shown"], references))
         if not references:
             row["f1"] = row["exact"] = float(row["outcome"] == "not_found")
         elif row["outcome"] == "answered":
@@ -171,6 +182,7 @@ def summary(rows: list[dict[str, Any]]) -> dict[str, float]:
         "f1": float(np.mean([r["f1"] for r in rows])),
         "exact": float(np.mean([r["exact"] for r in rows])),
         "f1_where_there_is_an_answer": float(np.mean([r["f1"] for r in has])),
+        "found": float(np.mean([r["found"] for r in has])),
         "missed": share(has, "not_found"),
         "invented": share(none, "answered"),
         "unusable": sum(r["outcome"] not in ("answered", "not_found") for r in rows) / len(rows),
@@ -218,6 +230,7 @@ def report(runs: list[dict[str, Any]]) -> str:
     found = [summary(run["rows"]) for run in runs]
     labels = {"f1": "Right, by overlap with the right answer (F1)", "exact": "Right, word for word",
               "f1_where_there_is_an_answer": "F1 where the passages hold the answer",
+              "found": "A right answer is in the text shown, where the passages hold one",
               "missed": "Said \"not found\" although they hold it", "invented": "Answered although there is no answer",
               "unusable": "Unusable output or error"}
     for name, label in labels.items():
