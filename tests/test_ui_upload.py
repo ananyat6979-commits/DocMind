@@ -101,3 +101,29 @@ def test_an_outage_says_when_to_retry_and_keeps_the_person_and_their_question(mo
     app.run()
     assert [error.value for error in app.error] == ["That key was not accepted."]
     assert "access_key" not in app.session_state
+
+
+@pytest.mark.parametrize(("error", "asked"), [(ConnectionResetError(), 2), (TimeoutError(), 1)])
+def test_a_question_whose_connection_breaks_is_asked_once_more(monkeypatch, error, asked):
+    questions = []
+
+    def respond(request, timeout):
+        path = urlsplit(request.full_url).path
+        if path == "/query":
+            questions.append(json.loads(request.data)["question"])
+            if len(questions) == 1:
+                raise error
+            return io.BytesIO(b'{"response_id": "r1"}')
+        if path == "/responses/r1":
+            draft = {"question": "Why?", "answer": "Because.", "review_status": "unreviewed", "sources": []}
+            return io.BytesIO(json.dumps(draft).encode())
+        return io.BytesIO(b'{"actor_id": "reader", "roles": []}' if path == "/whoami" else b"[]")
+
+    monkeypatch.setattr("urllib.request.urlopen", respond)
+    monkeypatch.setattr("docmind.ui_remote.PAUSE_SECONDS", 0)
+    app = AppTest.from_string("from docmind.ui_remote import render\nrender()", default_timeout=15).run()
+    app.text_input[0].set_value("test-key").run()
+    app.text_input[0].set_value("Why?")
+    next(button for button in app.button if button.label == "Ask").click().run()
+    assert questions == ["Why?"] * asked
+    assert [message.value for message in app.error] == ([] if asked == 2 else ["The document service is unavailable"])

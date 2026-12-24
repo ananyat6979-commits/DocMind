@@ -2,6 +2,7 @@
 import os
 import json
 import hashlib
+import time
 from concurrent.futures import ThreadPoolExecutor
 import numpy as np
 import pytest
@@ -13,6 +14,7 @@ from docmind.jobs import IngestionQueue
 from docmind.review.store import ReviewStore
 from docmind.telemetry.events import EventLog
 from docmind.retrieval.postgres import PostgresDenseRetriever
+from scripts.migrate_postgres import migrate
 
 
 def test_sql_translation_preserves_quoted_values_and_upserts_tenant_key():
@@ -253,3 +255,32 @@ def test_the_server_soon_drops_a_client_that_vanished(scopes):
     with connect(scopes[0]) as conn:
         seconds=[int(conn.execute('SHOW tcp_keepalives_'+name).fetchone()[0]) for name in ('idle','interval','count')]
     assert 0<seconds[0]+seconds[1]*seconds[2]<=10
+
+
+@pytest.fixture
+def release():
+    dsn,password=os.getenv('DOCMIND_MIGRATION_DSN'),os.getenv('DOCMIND_DB_PASSWORD')
+    if not dsn or not password:pytest.skip('Administrator credentials required')
+    import psycopg
+    def run(changes_tables):
+        if changes_tables:
+            with psycopg.connect(dsn) as conn:conn.execute("COMMENT ON SCHEMA docmind IS NULL")  # as if the last release was an older one
+        migrate(dsn,'docmind_runtime',password,['alpha','beta'])
+    return run
+
+
+def test_a_release_with_the_same_tables_does_not_wait_for_questions(scopes,release):
+    release(changes_tables=True)
+    with ThreadPoolExecutor() as pool,connect(scopes[0]) as question:
+        question.execute("SELECT count(*) FROM chunks")  # blocks a change of this table until the question is answered
+        pool.submit(release,changes_tables=False).result(timeout=5)
+
+
+def test_a_release_with_new_tables_gives_way_to_questions(scopes,release):
+    with ThreadPoolExecutor() as pool:
+        with connect(scopes[0]) as question:
+            question.execute("SELECT count(*) FROM chunks")
+            running=pool.submit(release,changes_tables=True)
+            time.sleep(.3)  # By now it holds documents and waits for chunks.
+            question.execute("SELECT count(*) FROM documents")
+        running.result(timeout=30)

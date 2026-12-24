@@ -1,13 +1,38 @@
 """Provision the single-host multi-replica database using separate administrator credentials."""
 import argparse
+import hashlib
 import os
 from pathlib import Path
+import random
 import re
 import sys
+import time
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 
 
+TABLES=('meta','documents','chunks','reviews','events','ingestion_jobs')  # in the order in which questions use them
+MAX_SECONDS=120
+
+
 def migrate(admin_dsn,runtime_role,runtime_password,tenants):
+    """Runs before every release, while the version before it still answers questions."""
+    import psycopg
+    deadline=time.monotonic()+MAX_SECONDS
+    while True:
+        try:return _migrate(admin_dsn,runtime_role,runtime_password,tenants)
+        except psycopg.errors.LockNotAvailable:
+            if time.monotonic()>deadline:raise
+            time.sleep(random.uniform(.1,.5))
+
+
+def _protected(conn,runtime_role):
+    """Every table still has its tenant policy and the runtime role's grants, also after a restore."""
+    return conn.execute("""SELECT count(*) FROM pg_class c JOIN pg_policy p ON p.polrelid=c.oid AND p.polname='tenant_scope'
+        WHERE c.relnamespace='docmind'::regnamespace AND c.relrowsecurity AND c.relforcerowsecurity
+        AND has_table_privilege(%s,c.oid,'DELETE')""",(runtime_role,)).fetchone()[0]==len(TABLES)
+
+
+def _migrate(admin_dsn,runtime_role,runtime_password,tenants):
     import psycopg
     from psycopg import sql
     from docmind.store import SCHEMA as corpus
@@ -17,14 +42,24 @@ def migrate(admin_dsn,runtime_role,runtime_password,tenants):
     if not re.fullmatch(r"[a-z][a-z0-9_]{0,47}",runtime_role):raise ValueError("Invalid runtime role")
     if len(runtime_password)<24:raise ValueError("Runtime password must have at least 24 characters")
     if not tenants or any(not re.fullmatch(r"[A-Za-z0-9_.-]{1,80}",t) for t in tenants):raise ValueError("Explicit valid tenant list required")
+    version=hashlib.sha256(repr((Path(__file__).read_text(encoding='utf-8'),corpus,reviews,events,jobs,runtime_role,sorted(set(tenants)))).encode()).hexdigest()
     with psycopg.connect(admin_dsn) as conn:
+        conn.execute("SELECT pg_advisory_xact_lock(7628143953)")  # Two copies of a release may start at once.
         conn.execute("CREATE EXTENSION IF NOT EXISTS vector")
         conn.execute("CREATE SCHEMA IF NOT EXISTS docmind")
         conn.execute("REVOKE ALL ON SCHEMA public FROM PUBLIC")
         conn.execute("SET search_path=docmind,public,pg_catalog")
-        if not conn.execute("SELECT 1 FROM pg_roles WHERE rolname=%s",(runtime_role,)).fetchone():
+        known=conn.execute("SELECT 1 FROM pg_roles WHERE rolname=%s",(runtime_role,)).fetchone()
+        if not known:
             conn.execute(sql.SQL("CREATE ROLE {} LOGIN NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE").format(sql.Identifier(runtime_role)))
         conn.execute(sql.SQL("ALTER ROLE {} PASSWORD {}").format(sql.Identifier(runtime_role),sql.Literal(runtime_password)))
+        # The statements below stop every question that uses their tables, even when they change nothing.
+        done=conn.execute("SELECT obj_description('docmind'::regnamespace,'pg_namespace')").fetchone()[0]
+        if known and done==version and _protected(conn,runtime_role):return
+        # Take all of them at once, and give up a wait before PostgreSQL ends a question (after 1 s) to resolve a deadlock.
+        conn.execute("SET LOCAL lock_timeout='500ms'")
+        existing=[sql.Identifier(t) for t in TABLES if conn.execute("SELECT to_regclass(%s)",('docmind.'+t,)).fetchone()[0]]
+        if existing:conn.execute(sql.SQL('LOCK TABLE {} IN ACCESS EXCLUSIVE MODE').format(sql.SQL(',').join(existing)))
         for schema in (corpus,reviews,events,jobs):
             for statement in schema.split(';'):
                 if not statement.strip():continue
@@ -53,7 +88,7 @@ def migrate(admin_dsn,runtime_role,runtime_password,tenants):
         conn.execute("ALTER TABLE ingestion_jobs ADD COLUMN IF NOT EXISTS lease_token TEXT")
         conn.execute("ALTER TABLE ingestion_jobs ADD COLUMN IF NOT EXISTS lease_until DOUBLE PRECISION NOT NULL DEFAULT 0")
         conn.execute("ALTER TABLE ingestion_jobs ADD COLUMN IF NOT EXISTS attempts INTEGER NOT NULL DEFAULT 0")
-        for table in ('documents','chunks','meta','reviews','events','ingestion_jobs'):
+        for table in TABLES:
             name=sql.Identifier(table)
             conn.execute(sql.SQL('ALTER TABLE {} ENABLE ROW LEVEL SECURITY').format(name))
             conn.execute(sql.SQL('ALTER TABLE {} FORCE ROW LEVEL SECURITY').format(name))
@@ -62,7 +97,6 @@ def migrate(admin_dsn,runtime_role,runtime_password,tenants):
             conn.execute(sql.SQL('REVOKE ALL ON {} FROM PUBLIC').format(name))
             conn.execute(sql.SQL('GRANT SELECT,INSERT,UPDATE,DELETE ON {} TO {}').format(name,sql.Identifier(runtime_role)))
         for tenant in set(tenants):
-            import hashlib
             index='chunks_hnsw_'+hashlib.sha256(tenant.encode()).hexdigest()[:20]
             conn.execute(sql.SQL('CREATE INDEX IF NOT EXISTS {} ON chunks USING hnsw (embedding_vector vector_ip_ops) WHERE tenant_id={}').format(sql.Identifier(index),sql.Literal(tenant)))
         conn.execute(sql.SQL('GRANT USAGE ON SCHEMA docmind,public TO {}').format(sql.Identifier(runtime_role)))
@@ -90,6 +124,7 @@ def migrate(admin_dsn,runtime_role,runtime_password,tenants):
         END $$""")
         conn.execute("REVOKE ALL ON FUNCTION take_quota(TEXT,TEXT,INTEGER,INTEGER) FROM PUBLIC")
         conn.execute(sql.SQL('GRANT EXECUTE ON FUNCTION take_quota(TEXT,TEXT,INTEGER,INTEGER) TO {}').format(sql.Identifier(runtime_role)))
+        conn.execute(sql.SQL('COMMENT ON SCHEMA docmind IS {}').format(sql.Literal(version)))
 
 
 if __name__=='__main__':

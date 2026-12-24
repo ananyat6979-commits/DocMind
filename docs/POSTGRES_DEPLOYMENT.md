@@ -30,6 +30,12 @@ Transport and indexing changes do not validate answer accuracy. Reader profiles 
 
 Each API process checks PostgreSQL twice a second. After 1.5 seconds without an answer it refuses questions with 503 and `Retry-After`, and releases those that were waiting for the database. The same happens at once when a connection is refused. A database that is frozen, or cut off from the network, therefore cannot hold questions until their deadline. Service returns with the first check that succeeds.
 
+## Releases while questions arrive
+
+`scripts/migrate_postgres.py` runs before every release, while the version before it still answers. It keeps a fingerprint of its statements in the comment of the `docmind` schema. If the fingerprint is the same and every table still has its tenant policy and grants, it changes no table and waits for nobody. Otherwise it locks all tables in one statement, in the order in which questions use them. When it has waited half a second for a lock, it lets go and starts again, so PostgreSQL does not have to end a question to resolve a deadlock.
+
+Ten threads asked without a pause, and one loaded documents, on a machine with four CPUs. Eighty releases with changes to the tables ended none of 835 questions, and the slowest took 0.57 s. Before this, ten releases without any change ended 35 of 193 questions with an error, and four of the ten failed as well.
+
 ## Backup procedure and bounded restore check
 
 The `postgres` CI suite uses synthetic committed corpus vectors, pending reviews, events and a queued job. It runs `pg_dump -Fc`, restores into a fresh database in the same cluster, then verifies byte-identical vectors, review/job state and tenant denials through runtime credentials. The dump remains private; only a boolean summary is retained as an artifact. This tests the procedure, not a configured operator backup schedule or cross-cluster disaster recovery.
