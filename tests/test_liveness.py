@@ -86,6 +86,18 @@ def test_database_work_ends_when_the_database_is_lost(monkeypatch):
     assert time.monotonic() - started < 5
 
 
+def test_the_api_keeps_idle_connections_longer_than_a_load_balancer(monkeypatch):
+    import uvicorn
+
+    from docmind.api import server
+
+    started = []
+    monkeypatch.setattr(uvicorn, "run", lambda app, **options: started.append(uvicorn.Config(app, **options)))
+    monkeypatch.setattr("sys.argv", ["server"])
+    server.main()
+    assert started[0].timeout_keep_alive > 60
+
+
 def test_the_server_loads_its_models_before_it_takes_questions(monkeypatch):
     from docmind import embeddings
     from docmind.api import main, server
