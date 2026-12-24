@@ -1,10 +1,13 @@
 """Thin UI. The authenticated service owns queries, library mutations and review state."""
 import json
 import os
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
 import uuid
+
+PAUSE_SECONDS=3  # in which a load balancer notices that a machine is gone
 
 
 def render():
@@ -23,7 +26,7 @@ def render():
     if not token:
         sign_in()
         return
-    def request(method,path,body=None,upload=None):
+    def request(method,path,body=None,upload=None,again=True):
         headers={"X-API-Key":token}
         data=None
         if upload is not None:
@@ -44,7 +47,13 @@ def render():
             wait=exc.headers.get("Retry-After")
             if wait: detail=f"{detail}. Try again in {'a second' if wait=='1' else wait+' seconds'}."
             raise ValueError(str(detail)) from exc
-        except OSError as exc:raise ValueError("The document service is unavailable") from exc
+        except OSError as exc:
+            # The machine that was working on the answer may be gone, and another one can still give it.
+            timed_out=isinstance(getattr(exc,"reason",exc),TimeoutError)
+            if again and path=="/query" and not timed_out:
+                time.sleep(PAUSE_SECONDS)
+                return request(method,path,body,again=False)
+            raise ValueError("The document service is unavailable") from exc
     st.session_state.access_key=token
     # Streamlit forgets a field that one run of the page does not show. An outage must not lose the question.
     if "asked" in st.session_state:st.session_state.asked=st.session_state.asked
