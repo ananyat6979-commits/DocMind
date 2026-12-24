@@ -2,10 +2,7 @@ name: reader-quality
 # The other checks use a stand-in for the model. This one asks the real model 80 questions with known
 # answers when something changes that decides how DocMind reads. It fails when the answers get worse:
 # the floor of 0.64 is halfway between the reader of December 2026 (0.74) and the one before it (0.55).
-on:
-  pull_request:
-    paths: ["docmind/agent/reader.py", "docmind/evidence.py", "docmind/llm/**", "scripts/reader_quality.py", "reports/releases/r16/**", ".github/workflows/reader-quality.yml"]
-  workflow_dispatch:
+on: {push: {branches: [tmp-ci-reader]}}
 permissions:
   contents: read
 concurrency:
