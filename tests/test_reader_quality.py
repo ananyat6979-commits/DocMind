@@ -18,7 +18,8 @@ QUESTIONS = {
 
 def answers(*outcomes):
     rows = [{"id": name, "article": "Pumps", "answerable": bool(QUESTIONS[name]["references"]),
-             "outcome": outcome, "answer": answer, "shown": answer} for name, outcome, answer in outcomes]
+             "outcome": outcome, "answer": answer, "shown": answer, "quotes": ["literal"]}
+            for name, outcome, answer in outcomes]
     reader_quality.score(rows, QUESTIONS)
     return rows
 

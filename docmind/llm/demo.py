@@ -42,6 +42,8 @@ class DemoLLM(BaseLLM):
                 }]},
                 ensure_ascii=False,
             )
+        if isinstance(payload, dict) and "proposed_answer" in payload:
+            return "yes"
         observations = [m["content"] for m in messages if m["role"] == "user" and m["content"].startswith("Observation:")]
         if not observations:
             q = re.search(r"Question:\s*(.*?)\n", messages[-1]["content"] + "\n", re.S)

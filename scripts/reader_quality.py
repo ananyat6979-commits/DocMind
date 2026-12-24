@@ -143,7 +143,7 @@ async def ask_all(questions: list[dict[str, Any]], parallel: int, seconds: float
                 if draft := answer.citation_report.get("withdrawn"):
                     row["withdrawn"] = {**{key: row[key] for key in ("id", "article", "answerable")},
                                         "outcome": "answered", "answer": draft["short_answer"] or "",
-                                        "shown": draft["answer"]}
+                                        "shown": draft["answer"], "quotes": [e["status"] for e in draft["claims"]]}
             finally:
                 await llm.aclose()
             row["seconds"] = round(time.monotonic() - started, 2)
@@ -181,6 +181,7 @@ def summary(rows: list[dict[str, Any]]) -> dict[str, float]:
 
     has = [r for r in rows if r["answerable"]]
     none = [r for r in rows if not r["answerable"]]
+    given = [r["quotes"] for r in rows if r["outcome"] == "answered"]
     return {
         "questions": len(rows),
         "f1": float(np.mean([r["f1"] for r in rows])),
@@ -189,6 +190,7 @@ def summary(rows: list[dict[str, Any]]) -> dict[str, float]:
         "found": float(np.mean([r["found"] for r in has])),
         "missed": share(has, "not_found"),
         "invented": share(none, "answered"),
+        "quoted": sum(bool(q) and set(q) <= {"literal", "normalized"} for q in given) / max(1, len(given)),
         "unusable": sum(r["outcome"] not in ("answered", "not_found") for r in rows) / len(rows),
     }
 
@@ -236,6 +238,7 @@ def report(runs: list[dict[str, Any]]) -> str:
               "f1_where_there_is_an_answer": "F1 where the passages hold the answer",
               "found": "A right answer is in the text shown, where the passages hold one",
               "missed": "Said \"not found\" although they hold it", "invented": "Answered although there is no answer",
+              "quoted": "Answers with every quote found, the others are held back",
               "unusable": "Unusable output or error"}
     for name, label in labels.items():
         cells = [f"{100 * one[name]:.1f}%" for one in found]

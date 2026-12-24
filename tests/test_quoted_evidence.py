@@ -13,7 +13,14 @@ def test_quotes_preserve_original_offsets_across_nfc_and_wraps():
     assert match_quote('tempera-\nture', 'temperature').status == 'missing'
     assert match_quote('tempera\u00adture', 'temperature').status == 'normalized'
     assert match_quote('repeat repeat', 'repeat').status == 'ambiguous'
-    assert match_quote('Seconds', 'seconds').status == 'missing'
+    assert match_quote('It closes in two Seconds', 'two seconds').status == 'missing'
+
+
+def test_a_quote_may_begin_with_a_capital_letter():
+    text = 'For example, integers can be written in binary. US ships came.'
+    located = match_quote(text, 'Integers can be written in binary.')
+    assert (located.status, located.text) == ('normalized', 'integers can be written in binary.')
+    assert match_quote(text, 'us ships came.').status == 'missing'
 
 
 def test_unicode_json_preserves_hindi_but_escapes_direction_and_line_controls():

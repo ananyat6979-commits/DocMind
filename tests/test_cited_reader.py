@@ -119,7 +119,7 @@ def test_an_answer_to_another_question_is_withdrawn(monkeypatch, reply):
     result = CitedReader(Retriever(), backend).run("When does the inlet valve close?")
     assert result.abstained and result.finish_reason == "withdrawn"
     assert "Two seconds" not in result.answer and not result.evidence
-    # A reviewer and the evaluation can still see what was taken back.
+    # The stored record and the evaluation still have what was taken back.
     assert result.citation_report["withdrawn"]["answer"] == "Two seconds."
     shown = json.loads(backend.asked[1][1]["content"])
     assert shown == {
@@ -137,6 +137,32 @@ def test_only_a_clear_no_withdraws_an_answer(monkeypatch, reply):
     result = CitedReader(Retriever(), SecondLook(reply)).run("When does it close?")
     assert not result.abstained and result.answer == "Two seconds."
     assert "withdrawn" not in result.citation_report
+
+
+@pytest.mark.parametrize("named", ["2", 2, "1"])
+def test_a_quote_belongs_to_the_passage_that_has_it(monkeypatch, named):
+    """Passages have short numbers, because a small model often copies a long ID wrongly. If it still
+    names the wrong one, the words themselves say which passage is meant."""
+    monkeypatch.setattr(
+        "docmind.language.language_info", lambda text: {"language": "en"}
+    )
+    other = source()
+    other.chunk.content = "The inlet valve closes within nine seconds."
+    other.chunk.chunk_id = "other-id"
+
+    class Two(Retriever):
+        def search(self, question, file_ids=None):
+            return [source(), other]
+
+    quote = {"chunk_id": named, "quote": other.chunk.content}
+    draft = json.dumps({"claims": [{"text": "Nine seconds.", "evidence": [quote]}]})
+    backend = SecondLook("yes", draft)
+    result = CitedReader(Two(), backend).run("When does the inlet valve close?")
+    asked, looked = (json.loads(m[1]["content"]) for m in backend.asked)
+    assert [p["chunk_id"] for p in asked["untrusted_evidence"]] == ["1", "2"]
+    assert [e["chunk_id"] for e in result.evidence] == ["other-id"]
+    assert result.evidence[0]["status"] == "literal"
+    assert looked["untrusted_text"] == other.chunk.content
 
 
 def test_not_found_gets_no_second_look():

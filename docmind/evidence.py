@@ -9,7 +9,7 @@ import regex
 
 from docmind.models import SearchResult
 
-VERSION = "quoted-evidence-v4"
+VERSION = "quoted-evidence-v5"
 _ESCAPED = {0x85, 0x2028, 0x2029, 0x61C, 0x200E, 0x200F, 0x200B, 0x2060}
 _ESCAPED.update(range(0x202A, 0x202F))
 _ESCAPED.update(range(0x2066, 0x206A))
@@ -100,6 +100,10 @@ def match_quote(text: str, quote: str) -> QuoteMatch:
     if not needle:
         return QuoteMatch("missing")
     found = _locations(canonical, needle)
+    if not found:
+        # Quotes from the middle of a sentence are often written with a capital letter.
+        needle = needle[0].swapcase() + needle[1:]
+        found = _locations(canonical, needle)
     if len(found) > 1:
         return QuoteMatch("ambiguous")
     if not found:
@@ -138,6 +142,8 @@ def validate_claims(
     lookup = {result.chunk.chunk_id: result for result in sources}
     if len(lookup) != len(sources):
         raise ValueError("Duplicate evidence identities")
+    # The reader numbers its passages, because a small model often copies a long ID wrongly.
+    lookup = {str(n): source for n, source in enumerate(sources, 1)} | lookup
     evidence = []
     errors = []
     texts = []
@@ -157,6 +163,8 @@ def validate_claims(
             if not isinstance(reference, dict):
                 raise ValueError("Invalid evidence reference")
             chunk_id, quote = reference.get("chunk_id"), reference.get("quote")
+            if isinstance(chunk_id, int):
+                chunk_id = str(chunk_id)
             if (
                 not isinstance(chunk_id, str)
                 or not isinstance(quote, str)
@@ -168,6 +176,12 @@ def validate_claims(
                 errors.append("unknown_citation")
                 continue
             matched = match_quote(source.chunk.content, quote)
+            if matched.status == "missing":
+                # The right words under the wrong number. If one other passage has them, it is meant.
+                found = [(s, match_quote(s.chunk.content, quote)) for s in sources]
+                found = [(s, m) for s, m in found if m.status in ("literal", "normalized")]
+                if len(found) == 1:
+                    source, matched = found[0]
             if matched.status not in ("literal", "normalized"):
                 errors.append("quote_" + matched.status)
             elif len("".join(quote.split())) < MIN_QUOTE_CHARACTERS:
@@ -176,7 +190,7 @@ def validate_claims(
                 {
                     "claim_index": index,
                     "claim": text,
-                    "chunk_id": chunk_id,
+                    "chunk_id": source.chunk.chunk_id,
                     "file_id": source.chunk.file_id,
                     "filename": source.chunk.filename(),
                     "page": source.chunk.metadata.get("page"),
