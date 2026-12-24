@@ -2,7 +2,7 @@
 
     python scripts/reader_quality.py prepare questions.json --split tuning --each 100
     python scripts/reader_quality.py ask questions.json answers.json --url http://127.0.0.1:11434 --model qwen2.5:7b
-    python scripts/reader_quality.py report answers.json [answers-of-a-change.json]
+    python scripts/reader_quality.py report answers.json [answers-of-a-change.json] [--floor 0.7]
 
 The questions come from SQuAD 2.0. Half of them have an answer in the documents. The other half were
 written to look as if they had one. Every article is loaded and searched like any other document, so
@@ -199,8 +199,19 @@ def difference(before: list[dict[str, Any]], after: list[dict[str, Any]]) -> dic
     }
 
 
-def report(files: list[Path]) -> str:
-    runs = [json.loads(path.read_text()) for path in files]
+def load(files: list[Path]) -> list[dict[str, Any]]:
+    """The runs in these files. Parts of one run have the same name and are put together."""
+    runs: dict[str, dict[str, Any]] = {}
+    for path in files:
+        part = json.loads(path.read_text())
+        run = runs.setdefault(part["name"], {**part, "rows": []})
+        if any(run[key] != part[key] for key in ("model", "prompt_sha256", "questions_sha256")):
+            raise ValueError(f"{path} is not a part of the run {part['name']}")
+        run["rows"] += part["rows"]
+    return list(runs.values())
+
+
+def report(runs: list[dict[str, Any]]) -> str:
     lines = ["| | " + " | ".join(run["name"] for run in runs) + (" | Difference |" if len(runs) == 2 else " |"),
              "| --- |" + " --- |" * (len(runs) + (len(runs) == 2))]
     change = difference(runs[0]["rows"], runs[1]["rows"]) if len(runs) == 2 else {}
@@ -237,6 +248,7 @@ def main() -> None:
     asking.add_argument("--part", default="1/1", help="ask only this part, such as 2/4")
     reporting = commands.add_parser("report")
     reporting.add_argument("answers", type=Path, nargs="+")
+    reporting.add_argument("--floor", type=float, default=0.0, help="fail if the last F1 is below this")
     args = parser.parse_args()
 
     if args.command == "prepare":
@@ -255,7 +267,10 @@ def main() -> None:
                   "questions_sha256": digest(json.dumps(questions, sort_keys=True)), "rows": rows}
         args.out.write_text(json.dumps(result, ensure_ascii=False, indent=1) + "\n")
     else:
-        print(report(args.answers))
+        runs = load(args.answers)
+        print(report(runs))
+        if (f1 := summary(runs[-1]["rows"])["f1"]) < args.floor:
+            raise SystemExit(f"The reader got worse: F1 is {f1:.3f}, and has to be at least {args.floor}")
 
 
 if __name__ == "__main__":

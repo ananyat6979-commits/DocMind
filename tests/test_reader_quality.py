@@ -64,3 +64,18 @@ def test_the_reader_of_the_api_gives_the_answers(monkeypatch):
     rows = asyncio.run(reader_quality.ask_all(list(QUESTIONS.values()), 2, 30))
     assert [(row["outcome"], row["answer"]) for row in rows] == [("answered", "300 degrees"), ("not_found", "")]
     assert rows[0]["quotes"] == ["literal"]
+
+
+def test_parts_are_put_together_and_a_drop_fails(tmp_path, monkeypatch, capsys):
+    files = []
+    for number, name in enumerate(QUESTIONS):
+        files.append(str(tmp_path / f"{number}.json"))
+        run = {"name": "reader", "model": "m", "prompt_sha256": "p", "questions_sha256": "q",
+               "rows": answers((name, "not_found", ""))}
+        (tmp_path / f"{number}.json").write_text(json.dumps(run))
+    monkeypatch.setattr("sys.argv", ["reader_quality.py", "report", *files, "--floor", "0.5"])
+    reader_quality.main()
+    assert "| Right, word for word | 50.0% |" in capsys.readouterr().out
+    monkeypatch.setattr("sys.argv", ["reader_quality.py", "report", *files, "--floor", "0.6"])
+    with pytest.raises(SystemExit, match="got worse"):
+        reader_quality.main()
