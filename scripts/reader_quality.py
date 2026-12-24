@@ -176,21 +176,23 @@ def score(rows: list[dict[str, Any]], questions: dict[str, dict[str, Any]]) -> N
 
 
 def summary(rows: list[dict[str, Any]]) -> dict[str, float]:
+    """One number per question of interest. The first runs did not keep everything, so some are not a number."""
     def share(chosen: list[dict[str, Any]], outcome: str) -> float:
         return sum(r["outcome"] == outcome for r in chosen) / len(chosen)
 
     has = [r for r in rows if r["answerable"]]
     none = [r for r in rows if not r["answerable"]]
-    given = [r["quotes"] for r in rows if r["outcome"] == "answered"]
+    given = [r.get("quotes") for r in rows if r["outcome"] == "answered"]
     return {
         "questions": len(rows),
         "f1": float(np.mean([r["f1"] for r in rows])),
         "exact": float(np.mean([r["exact"] for r in rows])),
         "f1_where_there_is_an_answer": float(np.mean([r["f1"] for r in has])),
-        "found": float(np.mean([r["found"] for r in has])),
+        "found": float(np.mean([r.get("found", np.nan) for r in has])),
         "missed": share(has, "not_found"),
         "invented": share(none, "answered"),
-        "quoted": sum(bool(q) and set(q) <= {"literal", "normalized"} for q in given) / max(1, len(given)),
+        "quoted": np.nan if None in given else (
+            sum(bool(q) and set(q) <= {"literal", "normalized"} for q in given) / max(1, len(given))),
         "unusable": sum(r["outcome"] not in ("answered", "not_found") for r in rows) / len(rows),
     }
 
@@ -241,10 +243,10 @@ def report(runs: list[dict[str, Any]]) -> str:
               "quoted": "Answers with every quote found, the others are held back",
               "unusable": "Unusable output or error"}
     for name, label in labels.items():
-        cells = [f"{100 * one[name]:.1f}%" for one in found]
+        cells = ["not kept" if np.isnan(one[name]) else f"{100 * one[name]:.1f}%" for one in found]
         if change:
             middle, low, high = (100 * value for value in change[name])
-            cells.append(f"{middle:+.1f} ({low:+.1f} to {high:+.1f})")
+            cells.append("" if np.isnan(middle) else f"{middle:+.1f} ({low:+.1f} to {high:+.1f})")
         lines.append(f"| {label} | " + " | ".join(cells) + " |")
     return "\n".join(lines)
 

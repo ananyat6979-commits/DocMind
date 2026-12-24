@@ -23,6 +23,7 @@ Search had found both passages for 177 of the 200. The model still said it could
 ## What else I measured
 
 - **Reranking.** Adding keyword search and a reranker lowered the share of needed passages found in the top five from 94.3% to 89.0% on the same questions.
+- **Finding answers.** The 7B model had to decide whether there is an answer before it had looked for one. Now it copies the closest sentence first, and a second short question checks each answer. On 600 new questions the score (F1) rose from 51.5% to 68.8%. "Not found" for answers that were there went from 40% to 30%, and answers to questions that have none from 32% to 16% ([study](reports/releases/r16/README.md)).
 - **Hindi search.** Given candidate sets that always contain the answer, E5 put 75.9% of the relevant Hindi passages in its top five and an English-only model 0.8%. English was about equal, so E5 is the default. Hindi answers are always held for review.
 - **Automatic approval.** Confidence scores were calibrated to accept answers at a 10%, 20% or 30% error rate. None of the settings let a single answer through, which is why a person decides.
 - **Quotes.** In a review of 25 claims, 24 had all their quotes located in the source, and two of those 24 were still unsupported.

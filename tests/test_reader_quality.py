@@ -2,9 +2,11 @@
 
 import asyncio
 import json
+from pathlib import Path
 
 import pytest
 
+from docmind.agent import reader
 from docmind.llm import gateway
 from scripts import reader_quality
 
@@ -94,3 +96,12 @@ def test_parts_are_put_together_and_a_drop_fails(tmp_path, monkeypatch, capsys):
     monkeypatch.setattr("sys.argv", ["reader_quality.py", "report", *files, "--floor", "0.6"])
     with pytest.raises(SystemExit, match="got worse"):
         reader_quality.main()
+
+
+def test_the_report_says_what_its_files_say_about_the_reader_in_use():
+    study = Path("reports/releases/r16")
+    runs = reader_quality.load([study / "final/before.json", study / "final/now.json"])
+    assert reader_quality.report(runs) in (study / "README.md").read_text(encoding="utf-8")
+    measured = (runs[1]["prompt_sha256"], runs[1]["second_look_sha256"])
+    in_use = (reader_quality.digest(reader.SYSTEM), reader_quality.digest(reader.SECOND_LOOK))
+    assert measured == in_use, "The study measured other instructions. Measure these, or say so in its report."
