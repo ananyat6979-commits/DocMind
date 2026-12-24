@@ -86,7 +86,8 @@ def test_concurrent_requests_are_independent_and_unblocked(monkeypatch):
     results = asyncio.run(exercise())
     assert backend.peak == 4
     assert len({r.response_id for r in results}) == 4
-    assert all(r.llm_calls == 1 and r.release_state == "draft" for r in results)
+    # One call writes the draft, and one asks whether it answers the question.
+    assert all(r.llm_calls == 2 and r.release_state == "draft" for r in results)
     assert all(r.evidence[0]["text"] == source().chunk.content for r in results)
     reviews = ReviewStore()
     for result in results:
@@ -95,6 +96,56 @@ def test_concurrent_requests_are_independent_and_unblocked(monkeypatch):
         assert saved["response_info"]["evidence"] == result.evidence
     assert reviews.pending() == []
     assert reviews.decide(results[0].response_id, "edited", "human", "Three seconds.")
+
+
+class SecondLook:
+    """Writes the same draft every time and gives this reply to the question about it."""
+
+    def __init__(self, reply, draft=None):
+        self.replies = [draft or asyncio.run(AsyncReader().acomplete([])), reply]
+        self.asked = []
+
+    async def acomplete(self, messages, **kwargs):
+        self.asked.append(messages)
+        return self.replies[len(self.asked) - 1]
+
+
+@pytest.mark.parametrize("reply", ["No", " no.", "**No**, it is about another valve."])
+def test_an_answer_to_another_question_is_withdrawn(monkeypatch, reply):
+    monkeypatch.setattr(
+        "docmind.language.language_info", lambda text: {"language": "en"}
+    )
+    backend = SecondLook(reply)
+    result = CitedReader(Retriever(), backend).run("When does the inlet valve close?")
+    assert result.abstained and result.finish_reason == "withdrawn"
+    assert "Two seconds" not in result.answer and not result.evidence
+    # A reviewer and the evaluation can still see what was taken back.
+    assert result.citation_report["withdrawn"]["answer"] == "Two seconds."
+    shown = json.loads(backend.asked[1][1]["content"])
+    assert shown == {
+        "untrusted_text": source().chunk.content,
+        "question": "When does the inlet valve close?",
+        "proposed_answer": "Two seconds.",
+    }
+
+
+@pytest.mark.parametrize("reply", ["Yes", "yes.", "Not sure", "{}"])
+def test_only_a_clear_no_withdraws_an_answer(monkeypatch, reply):
+    monkeypatch.setattr(
+        "docmind.language.language_info", lambda text: {"language": "en"}
+    )
+    result = CitedReader(Retriever(), SecondLook(reply)).run("When does it close?")
+    assert not result.abstained and result.answer == "Two seconds."
+    assert "withdrawn" not in result.citation_report
+
+
+def test_not_found_gets_no_second_look():
+    backend = SecondLook(
+        "yes", '{"abstained":true,"short_answer":"","claims":[]}'
+    )
+    result = CitedReader(Retriever(), backend).run("When does it close?")
+    assert result.abstained and result.finish_reason == "abstained"
+    assert len(backend.asked) == 1
 
 
 def test_real_short_language_veto():

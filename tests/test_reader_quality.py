@@ -57,6 +57,8 @@ def test_the_reader_of_the_api_gives_the_answers(monkeypatch):
 
         async def acomplete(self, messages, **kwargs):
             asked = json.loads(messages[1]["content"])
+            if "proposed_answer" in asked:
+                return "No" if "heavy" in asked["question"] else "Yes"
             if "cold" in asked["question"]:
                 return '{"abstained":true,"short_answer":"","claims":[]}'
             quote = {"chunk_id": asked["untrusted_evidence"][0]["chunk_id"], "quote": "stays below 300 degrees"}
@@ -67,9 +69,15 @@ def test_the_reader_of_the_api_gives_the_answers(monkeypatch):
             pass
 
     monkeypatch.setattr(gateway, "GatewayLLM", Model)
-    rows = asyncio.run(reader_quality.ask_all(list(QUESTIONS.values()), 2, 30))
-    assert [(row["outcome"], row["answer"]) for row in rows] == [("answered", "300 degrees"), ("not_found", "")]
+    heavy = {**QUESTIONS["without"], "id": "heavy", "question": "How heavy may it get?"}
+    rows = asyncio.run(reader_quality.ask_all([*QUESTIONS.values(), heavy], 2, 30))
+    assert [(row["outcome"], row["answer"]) for row in rows] == [
+        ("answered", "300 degrees"), ("not_found", ""), ("not_found", "")]
     assert (rows[0]["quotes"], rows[0]["shown"], rows[1]["shown"]) == (["literal"], "It stays below 300 degrees.", "")
+    # What the second look took back is kept and scored too, to see what the look is worth.
+    reader_quality.score(rows, {**QUESTIONS, "heavy": heavy})
+    assert (rows[2]["f1"], rows[2]["withdrawn"]["f1"]) == (1.0, 0.0)
+    assert rows[2]["withdrawn"]["shown"] == "It stays below 300 degrees." and "withdrawn" not in rows[1]
 
 
 def test_parts_are_put_together_and_a_drop_fails(tmp_path, monkeypatch, capsys):

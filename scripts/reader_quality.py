@@ -140,6 +140,10 @@ async def ask_all(questions: list[dict[str, Any]], parallel: int, seconds: float
                            shown=answer.answer if outcome == "answered" else "",
                            quotes=[e["status"] for e in answer.evidence],
                            output_tokens=answer.timings.get("completion_tokens"))
+                if draft := answer.citation_report.get("withdrawn"):
+                    row["withdrawn"] = {**{key: row[key] for key in ("id", "article", "answerable")},
+                                        "outcome": "answered", "answer": draft["short_answer"] or "",
+                                        "shown": draft["answer"]}
             finally:
                 await llm.aclose()
             row["seconds"] = round(time.monotonic() - started, 2)
@@ -159,7 +163,7 @@ def shows(text: str, references: list[str]) -> bool:
 
 def score(rows: list[dict[str, Any]], questions: dict[str, dict[str, Any]]) -> None:
     """SQuAD's own rules: overlap with the closest right answer. Where there is none, only "not found" is right."""
-    for row in rows:
+    for row in rows + [r["withdrawn"] for r in rows if "withdrawn" in r]:
         references = questions[row["id"]]["references"]
         row["found"] = float(shows(row["shown"], references))
         if not references:
@@ -217,7 +221,7 @@ def load(files: list[Path]) -> list[dict[str, Any]]:
     for path in files:
         part = json.loads(path.read_text())
         run = runs.setdefault(part["name"], {**part, "rows": []})
-        if any(run[key] != part[key] for key in ("model", "prompt_sha256", "questions_sha256")):
+        if any(run.get(key) != part.get(key) for key in part if key != "rows"):
             raise ValueError(f"{path} is not a part of the run {part['name']}")
         run["rows"] += part["rows"]
     return list(runs.values())
@@ -242,6 +246,13 @@ def report(runs: list[dict[str, Any]]) -> str:
     return "\n".join(lines)
 
 
+def write(path: Path, result: dict[str, Any], many: str) -> None:
+    """One question or answer per line, so that a diff shows which ones changed."""
+    head = json.dumps({key: value for key, value in result.items() if key != many}, ensure_ascii=False)
+    lines = ",\n".join(json.dumps(one, ensure_ascii=False) for one in result[many])
+    path.write_text(f'{head[:-1]}, "{many}": [\n{lines}\n]}}\n', encoding="utf-8")
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     commands = parser.add_subparsers(dest="command", required=True)
@@ -256,31 +267,39 @@ def main() -> None:
     asking.add_argument("--model", required=True)
     asking.add_argument("--name", default="reader")
     asking.add_argument("--prompt", type=Path, help="try these instructions instead of the reader's own")
+    asking.add_argument("--no-second-look", action="store_true", help="take the first answer as it is")
     asking.add_argument("--parallel", type=int, default=1)
     asking.add_argument("--seconds", type=float, default=600.0, help="time limit for one question")
     asking.add_argument("--part", default="1/1", help="ask only this part, such as 2/4")
     reporting = commands.add_parser("report")
     reporting.add_argument("answers", type=Path, nargs="+")
+    reporting.add_argument("--first-answers", action="store_true", help="as if there had been no second look")
     reporting.add_argument("--floor", type=float, default=0.0, help="fail if the last F1 is below this")
     args = parser.parse_args()
 
     if args.command == "prepare":
-        args.out.write_text(json.dumps(prepare(args.split, args.each), ensure_ascii=False, indent=1) + "\n")
+        write(args.out, prepare(args.split, args.each), "questions")
     elif args.command == "ask":
         os.environ.update(DOCMIND_LLM_PROVIDER="gateway", DOCMIND_GATEWAY_URL=args.url, DOCMIND_LLM_MODEL=args.model)
         from docmind.agent import reader
 
         if args.prompt:
             reader.SYSTEM = args.prompt.read_text(encoding="utf-8")
+        if args.no_second_look:
+            reader.CitedReader.second_look = lambda *_: None
         questions = json.loads(args.questions.read_text())["questions"]
         part, parts = map(int, args.part.split("/"))
         rows = asyncio.run(ask_all(questions[part - 1 :: parts], args.parallel, args.seconds))
         score(rows, {q["id"]: q for q in questions})
         result = {"name": args.name, "model": args.model, "prompt_sha256": digest(reader.SYSTEM),
+                  "second_look_sha256": None if args.no_second_look else digest(reader.SECOND_LOOK),
                   "questions_sha256": digest(json.dumps(questions, sort_keys=True)), "rows": rows}
-        args.out.write_text(json.dumps(result, ensure_ascii=False, indent=1) + "\n")
+        write(args.out, result, "rows")
     else:
         runs = load(args.answers)
+        if args.first_answers:
+            for run in runs:
+                run["rows"] = [row.get("withdrawn", row) for row in run["rows"]]
         print(report(runs))
         if (f1 := summary(runs[-1]["rows"])["f1"]) < args.floor:
             raise SystemExit(f"The reader got worse: F1 is {f1:.3f}, and has to be at least {args.floor}")
