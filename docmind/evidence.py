@@ -142,7 +142,7 @@ def validate_claims(
     lookup = {result.chunk.chunk_id: result for result in sources}
     if len(lookup) != len(sources):
         raise ValueError("Duplicate evidence identities")
-    # The reader numbers its passages, because a small model often copies a long ID wrongly.
+    # The reader numbers its passages, because a small model often names the wrong one with long IDs.
     lookup = {str(n): source for n, source in enumerate(sources, 1)} | lookup
     evidence = []
     errors = []
