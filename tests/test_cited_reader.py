@@ -86,7 +86,8 @@ def test_concurrent_requests_are_independent_and_unblocked(monkeypatch):
     results = asyncio.run(exercise())
     assert backend.peak == 4
     assert len({r.response_id for r in results}) == 4
-    assert all(r.llm_calls == 1 and r.release_state == "draft" for r in results)
+    # One call writes the draft, and one asks whether it answers the question.
+    assert all(r.llm_calls == 2 and r.release_state == "draft" for r in results)
     assert all(r.evidence[0]["text"] == source().chunk.content for r in results)
     reviews = ReviewStore()
     for result in results:
@@ -95,6 +96,82 @@ def test_concurrent_requests_are_independent_and_unblocked(monkeypatch):
         assert saved["response_info"]["evidence"] == result.evidence
     assert reviews.pending() == []
     assert reviews.decide(results[0].response_id, "edited", "human", "Three seconds.")
+
+
+class SecondLook:
+    """Writes the same draft every time and gives this reply to the question about it."""
+
+    def __init__(self, reply, draft=None):
+        self.replies = [draft or asyncio.run(AsyncReader().acomplete([])), reply]
+        self.asked = []
+
+    async def acomplete(self, messages, **kwargs):
+        self.asked.append(messages)
+        return self.replies[len(self.asked) - 1]
+
+
+@pytest.mark.parametrize("reply", ["No", " no.", "**No**, it is about another valve."])
+def test_an_answer_to_another_question_is_withdrawn(monkeypatch, reply):
+    monkeypatch.setattr(
+        "docmind.language.language_info", lambda text: {"language": "en"}
+    )
+    backend = SecondLook(reply)
+    result = CitedReader(Retriever(), backend).run("When does the inlet valve close?")
+    assert result.abstained and result.finish_reason == "withdrawn"
+    assert "Two seconds" not in result.answer and not result.evidence
+    # The stored record and the evaluation still have what was taken back.
+    assert result.citation_report["withdrawn"]["answer"] == "Two seconds."
+    shown = json.loads(backend.asked[1][1]["content"])
+    assert shown == {
+        "untrusted_text": source().chunk.content,
+        "question": "When does the inlet valve close?",
+        "proposed_answer": "Two seconds.",
+    }
+
+
+@pytest.mark.parametrize("reply", ["Yes", "yes.", "Not sure", "{}"])
+def test_only_a_clear_no_withdraws_an_answer(monkeypatch, reply):
+    monkeypatch.setattr(
+        "docmind.language.language_info", lambda text: {"language": "en"}
+    )
+    result = CitedReader(Retriever(), SecondLook(reply)).run("When does it close?")
+    assert not result.abstained and result.answer == "Two seconds."
+    assert "withdrawn" not in result.citation_report
+
+
+@pytest.mark.parametrize("named", ["2", 2, "1"])
+def test_a_quote_belongs_to_the_passage_that_has_it(monkeypatch, named):
+    """Passages have short numbers, because a small model often copies a long ID wrongly. If it still
+    names the wrong one, the words themselves say which passage is meant."""
+    monkeypatch.setattr(
+        "docmind.language.language_info", lambda text: {"language": "en"}
+    )
+    other = source()
+    other.chunk.content = "The inlet valve closes within nine seconds."
+    other.chunk.chunk_id = "other-id"
+
+    class Two(Retriever):
+        def search(self, question, file_ids=None):
+            return [source(), other]
+
+    quote = {"chunk_id": named, "quote": other.chunk.content}
+    draft = json.dumps({"claims": [{"text": "Nine seconds.", "evidence": [quote]}]})
+    backend = SecondLook("yes", draft)
+    result = CitedReader(Two(), backend).run("When does the inlet valve close?")
+    asked, looked = (json.loads(m[1]["content"]) for m in backend.asked)
+    assert [p["chunk_id"] for p in asked["untrusted_evidence"]] == ["1", "2"]
+    assert [e["chunk_id"] for e in result.evidence] == ["other-id"]
+    assert result.evidence[0]["status"] == "literal"
+    assert looked["untrusted_text"] == other.chunk.content
+
+
+def test_not_found_gets_no_second_look():
+    backend = SecondLook(
+        "yes", '{"abstained":true,"short_answer":"","claims":[]}'
+    )
+    result = CitedReader(Retriever(), backend).run("When does it close?")
+    assert result.abstained and result.finish_reason == "abstained"
+    assert len(backend.asked) == 1
 
 
 def test_real_short_language_veto():
@@ -423,23 +500,16 @@ def test_unknown_selected_document_does_not_become_a_not_found_answer(monkeypatc
     assert result.status_code == 404 and "refresh" in result.json()["detail"]
 
 
-def test_reader_prompt_shows_both_complete_root_response_shapes():
+def test_reader_prompt_shows_complete_replies_with_and_without_an_answer():
     from docmind.agent.reader import SYSTEM
     from docmind.evidence import parse_payload
 
-    examples = {
-        label: parse_payload(line.split(": ", 1)[1])
-        for line in SYSTEM.splitlines()
-        for label in ("Insufficient evidence example", "Sufficient evidence example")
-        if line.startswith(label + ": ")
-    }
-    abstention = examples["Insufficient evidence example"]
-    answer = examples["Sufficient evidence example"]
-    assert abstention == {"abstained": True, "short_answer": "", "claims": []}
-    assert set(answer) == set(abstention) and answer["abstained"] is False
-    assert len(answer["claims"]) == 1
-    assert answer["short_answer"] in answer["claims"][0]["text"]
-    assert "short_answer" not in answer["claims"][0]
+    replies = [parse_payload(line[line.index("{"):]) for line in SYSTEM.splitlines() if "? {" in line]
+    assert [reply["abstained"] for reply in replies] == [False, True, True]
+    for reply in replies:
+        assert list(reply) == ["closest_sentence", "check", "abstained", "short_answer", "claims"]
+        assert bool(reply["claims"]) is bool(reply["short_answer"]) is not reply["abstained"]
+    assert replies[0]["short_answer"] in replies[0]["claims"][0]["text"]
 
 
 def test_invalid_auxiliary_summary_does_not_release_unmatched_evidence(monkeypatch):

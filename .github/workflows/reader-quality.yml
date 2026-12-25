@@ -1,0 +1,60 @@
+name: reader-quality
+# The other checks use a stand-in for the model. This one asks the real model 80 questions with known
+# answers when something changes that decides how DocMind reads. It fails when the answers get worse:
+# the floor of 0.64 is halfway between the reader of December 2026 (0.74) and the one before it (0.55).
+on:
+  pull_request:
+    paths: ["docmind/agent/reader.py", "docmind/evidence.py", "docmind/llm/**", "scripts/reader_quality.py", "reports/releases/r16/**", ".github/workflows/reader-quality.yml"]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: reader-quality-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  ask:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    strategy:
+      matrix:
+        part: [1, 2, 3, 4, 5, 6, 7, 8]
+    services:
+      ollama:
+        image: ollama/ollama:0.40.25
+        env:
+          OLLAMA_CONTEXT_LENGTH: 8192
+          OLLAMA_KEEP_ALIVE: -1
+        ports: ["11434:11434"]
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with: {python-version: "3.11"}
+      - run: pip install numpy httpx regex python-dotenv lingua-language-detector==2.1.1
+      - name: Load the model
+        run: docker exec ${{ job.services.ollama.id }} ollama pull qwen2.5:7b
+      - name: Ask one eighth of the questions
+        run: >
+          python scripts/reader_quality.py ask reports/releases/r16/gate.json part-${{ matrix.part }}.json
+          --url http://127.0.0.1:11434 --model qwen2.5:7b --part ${{ matrix.part }}/8
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: part-${{ matrix.part }}
+          path: part-${{ matrix.part }}.json
+  judge:
+    needs: ask
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with: {python-version: "3.11"}
+      - run: pip install numpy
+      - name: Put the parts together and compare them with the floor
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh run download ${{ github.run_id }} --pattern 'part-*' --dir parts
+          python scripts/reader_quality.py report parts/*/*.json --floor 0.64 | tee "$GITHUB_STEP_SUMMARY"

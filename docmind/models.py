@@ -72,7 +72,7 @@ class AgentResponse:
     abstained: bool = False
     needs_review: bool = False
     review_reasons: List[str] = field(default_factory=list)
-    finish_reason: str = "final_answer"   # final_answer | synthesis | fallback | abstained
+    finish_reason: str = "final_answer"   # final_answer | synthesis | fallback | abstained | withdrawn
     timings: Dict[str, float] = field(default_factory=dict)
     llm_calls: int = 0
     response_id: str = field(default_factory=lambda: uuid.uuid4().hex)
