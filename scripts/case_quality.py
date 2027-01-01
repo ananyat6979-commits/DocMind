@@ -72,7 +72,7 @@ class Without:
     """The same search with some articles taken out, so that a question loses its answer."""
 
     def __init__(self, retriever: Any, urls: set[str]) -> None:
-        self.retriever, self.urls = retriever, urls
+        self.retriever, self.urls, self.store = retriever, urls, retriever.store
 
     def search(self, words: str, top_k: int) -> list[Any]:
         found = self.retriever.search(words, top_k=top_k + 15)
@@ -81,14 +81,14 @@ class Without:
 
 async def write(retriever: Any, llm: Any, message: str, pieces: int) -> dict[str, Any]:
     """The usual assistant: one search, and the model writes the reply."""
-    from docmind.cases.agent import passages, view
+    from docmind.cases.agent import EXACT, find, view
     from docmind.llm.execution import CompletionSession
 
     started = time.monotonic()
     session = CompletionSession(llm, started + 600)
-    shelf = list(dict.fromkeys(passages(retriever.search(message, top_k=pieces))))
+    shelf = find(retriever, message, pieces)
     text = (await session.complete([{"role": "system", "content": WRITE}, {"role": "user", "content": view(message, shelf)}],
-                                   temperature=0, max_tokens=700)).strip()
+                                   max_tokens=700, **EXACT)).strip()
     handed = re.match(r"\W*hand\s*over", text, re.I) is not None
     return {"reply": None if handed else text, "read": [vars(p) for p in shelf], "passages": [], "searches": [message],
             "usage": {**session.usage(), "calls": session.calls, "seconds": round(time.monotonic() - started, 1)}}

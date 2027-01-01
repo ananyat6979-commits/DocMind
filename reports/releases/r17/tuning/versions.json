@@ -1,0 +1,506 @@
+[
+ {
+  "version": "q25-closest-5",
+  "model": "qwen2.5:7b",
+  "pieces": 5,
+  "solved": 122,
+  "drafts": 200,
+  "without doubt": [
+   107,
+   87
+  ],
+  "doubtful": [
+   93,
+   35
+  ],
+  "scores": {
+   "0": 0,
+   "1": 49,
+   "2": 20,
+   "3": 9,
+   "4": 11,
+   "5": 111
+  },
+  "tokens": 1757,
+  "calls": 2.0,
+  "seconds": 11.8,
+  "article was read": 138,
+  "article was copied": 116
+ },
+ {
+  "version": "q25-generous-5",
+  "model": "qwen2.5:7b",
+  "pieces": 5,
+  "solved": 122,
+  "drafts": 199,
+  "without doubt": [
+   101,
+   79
+  ],
+  "doubtful": [
+   98,
+   43
+  ],
+  "scores": {
+   "0": 1,
+   "1": 45,
+   "2": 18,
+   "3": 14,
+   "4": 9,
+   "5": 113
+  },
+  "tokens": 1901,
+  "calls": 2.06,
+  "seconds": 12.3,
+  "article was read": 139,
+  "article was copied": 120
+ },
+ {
+  "version": "q25-generous-8",
+  "model": "qwen2.5:7b",
+  "pieces": 8,
+  "solved": 124,
+  "drafts": 200,
+  "without doubt": [
+   108,
+   86
+  ],
+  "doubtful": [
+   92,
+   38
+  ],
+  "scores": {
+   "0": 0,
+   "1": 37,
+   "2": 25,
+   "3": 14,
+   "4": 9,
+   "5": 115
+  },
+  "tokens": 2495,
+  "calls": 2.02,
+  "seconds": 13.5,
+  "article was read": 152,
+  "article was copied": 123
+ },
+ {
+  "version": "q25-now-5",
+  "model": "qwen2.5:7b",
+  "pieces": 5,
+  "solved": 118,
+  "drafts": 192,
+  "without doubt": [
+   107,
+   83
+  ],
+  "doubtful": [
+   85,
+   35
+  ],
+  "scores": {
+   "0": 8,
+   "1": 40,
+   "2": 21,
+   "3": 13,
+   "4": 9,
+   "5": 109
+  },
+  "tokens": 2018,
+  "calls": 2.11,
+  "seconds": 12.7,
+  "article was read": 141,
+  "article was copied": 108
+ },
+ {
+  "version": "q35-closest-5",
+  "model": "qwen3.5:9b",
+  "pieces": 5,
+  "solved": 118,
+  "drafts": 198,
+  "without doubt": [
+   145,
+   108
+  ],
+  "doubtful": [
+   53,
+   10
+  ],
+  "scores": {
+   "0": 2,
+   "1": 42,
+   "2": 25,
+   "3": 13,
+   "4": 14,
+   "5": 104
+  },
+  "tokens": 1757,
+  "calls": 2.02,
+  "seconds": 15.0,
+  "article was read": 138,
+  "article was copied": 113
+ },
+ {
+  "version": "q35-generous-5",
+  "model": "qwen3.5:9b",
+  "pieces": 5,
+  "solved": 129,
+  "drafts": 188,
+  "without doubt": [
+   149,
+   119
+  ],
+  "doubtful": [
+   39,
+   10
+  ],
+  "scores": {
+   "0": 12,
+   "1": 34,
+   "2": 12,
+   "3": 13,
+   "4": 13,
+   "5": 116
+  },
+  "tokens": 2098,
+  "calls": 2.12,
+  "seconds": 17.8,
+  "article was read": 139,
+  "article was copied": 121
+ },
+ {
+  "version": "q35-generous-8",
+  "model": "qwen3.5:9b",
+  "pieces": 8,
+  "solved": 126,
+  "drafts": 196,
+  "without doubt": [
+   148,
+   116
+  ],
+  "doubtful": [
+   48,
+   10
+  ],
+  "scores": {
+   "0": 4,
+   "1": 35,
+   "2": 24,
+   "3": 11,
+   "4": 9,
+   "5": 117
+  },
+  "tokens": 2744,
+  "calls": 2.08,
+  "seconds": 20.3,
+  "article was read": 153,
+  "article was copied": 119
+ },
+ {
+  "version": "q35-now-5",
+  "model": "qwen3.5:9b",
+  "pieces": 5,
+  "solved": 121,
+  "drafts": 185,
+  "without doubt": [
+   147,
+   113
+  ],
+  "doubtful": [
+   38,
+   8
+  ],
+  "scores": {
+   "0": 15,
+   "1": 29,
+   "2": 19,
+   "3": 16,
+   "4": 16,
+   "5": 105
+  },
+  "tokens": 2162,
+  "calls": 2.16,
+  "seconds": 18.5,
+  "article was read": 139,
+  "article was copied": 116
+ },
+ {
+  "version": "whole-again",
+  "model": "qwen3.5:9b",
+  "pieces": 5,
+  "solved": 139,
+  "drafts": 193,
+  "without doubt": [
+   165,
+   134
+  ],
+  "doubtful": [
+   28,
+   5
+  ],
+  "scores": {
+   "0": 7,
+   "1": 31,
+   "2": 14,
+   "3": 9,
+   "4": 9,
+   "5": 130
+  },
+  "tokens": 4770,
+  "calls": 2.87,
+  "seconds": 27.2,
+  "article was read": 145,
+  "article was copied": 120
+ },
+ {
+  "version": "whole-steps-again",
+  "model": "qwen3.5:9b",
+  "pieces": 5,
+  "solved": 136,
+  "drafts": 189,
+  "without doubt": [
+   163,
+   129
+  ],
+  "doubtful": [
+   26,
+   7
+  ],
+  "scores": {
+   "0": 11,
+   "1": 27,
+   "2": 15,
+   "3": 11,
+   "4": 9,
+   "5": 127
+  },
+  "tokens": 4743,
+  "calls": 2.83,
+  "seconds": 29.0,
+  "article was read": 144,
+  "article was copied": 118
+ },
+ {
+  "version": "whole-steps",
+  "model": "qwen3.5:9b",
+  "pieces": 5,
+  "solved": 134,
+  "drafts": 192,
+  "without doubt": [
+   147,
+   122
+  ],
+  "doubtful": [
+   45,
+   12
+  ],
+  "scores": {
+   "0": 8,
+   "1": 34,
+   "2": 15,
+   "3": 9,
+   "4": 10,
+   "5": 124
+  },
+  "tokens": 3573,
+  "calls": 2.12,
+  "seconds": 23.8,
+  "article was read": 140,
+  "article was copied": 117
+ },
+ {
+  "version": "whole",
+  "model": "qwen3.5:9b",
+  "pieces": 5,
+  "solved": 134,
+  "drafts": 194,
+  "without doubt": [
+   150,
+   124
+  ],
+  "doubtful": [
+   44,
+   10
+  ],
+  "scores": {
+   "0": 6,
+   "1": 36,
+   "2": 13,
+   "3": 11,
+   "4": 9,
+   "5": 125
+  },
+  "tokens": 3442,
+  "calls": 2.09,
+  "seconds": 21.7,
+  "article was read": 142,
+  "article was copied": 121
+ },
+ {
+  "version": "parts-steps-again",
+  "model": "qwen3.5:9b",
+  "pieces": 5,
+  "solved": 128,
+  "drafts": 189,
+  "without doubt": [
+   166,
+   122
+  ],
+  "doubtful": [
+   23,
+   6
+  ],
+  "scores": {
+   "0": 11,
+   "1": 30,
+   "2": 19,
+   "3": 12,
+   "4": 8,
+   "5": 120
+  },
+  "tokens": 2817,
+  "calls": 2.79,
+  "seconds": 26.5,
+  "article was read": 143,
+  "article was copied": 119
+ },
+ {
+  "version": "small-whole-steps-again",
+  "model": "qwen2.5:7b",
+  "pieces": 5,
+  "solved": 123,
+  "drafts": 196,
+  "without doubt": [
+   104,
+   82
+  ],
+  "doubtful": [
+   92,
+   41
+  ],
+  "scores": {
+   "0": 4,
+   "1": 40,
+   "2": 22,
+   "3": 11,
+   "4": 4,
+   "5": 119
+  },
+  "tokens": 7136,
+  "calls": 4.45,
+  "seconds": 25.5,
+  "article was read": 150,
+  "article was copied": 116
+ },
+ {
+  "version": "wide-steps-again",
+  "model": "qwen3.5:9b",
+  "pieces": 8,
+  "solved": 137,
+  "drafts": 194,
+  "without doubt": [
+   163,
+   130
+  ],
+  "doubtful": [
+   31,
+   7
+  ],
+  "scores": {
+   "0": 6,
+   "1": 31,
+   "2": 16,
+   "3": 10,
+   "4": 8,
+   "5": 129
+  },
+  "tokens": 7406,
+  "calls": 3.07,
+  "seconds": 35.4,
+  "article was read": 161,
+  "article was copied": 120
+ },
+ {
+  "version": "wide",
+  "model": "qwen3.5:9b",
+  "pieces": 8,
+  "solved": 132,
+  "drafts": 197,
+  "without doubt": [
+   150,
+   123
+  ],
+  "doubtful": [
+   47,
+   9
+  ],
+  "scores": {
+   "0": 3,
+   "1": 39,
+   "2": 18,
+   "3": 8,
+   "4": 9,
+   "5": 123
+  },
+  "tokens": 4851,
+  "calls": 2.08,
+  "seconds": 30.5,
+  "article was read": 152,
+  "article was copied": 120
+ },
+ {
+  "version": "chosen-with-penalty",
+  "model": "qwen3.5:9b",
+  "pieces": 5,
+  "solved": 138,
+  "drafts": 193,
+  "without doubt": [
+   166,
+   132
+  ],
+  "doubtful": [
+   27,
+   6
+  ],
+  "scores": {
+   "0": 7,
+   "1": 32,
+   "2": 15,
+   "3": 8,
+   "4": 8,
+   "5": 130
+  },
+  "tokens": 4795,
+  "calls": 2.9,
+  "seconds": 30.5,
+  "article was read": 148,
+  "article was copied": 120
+ },
+ {
+  "version": "chosen",
+  "model": "qwen3.5:9b",
+  "pieces": 5,
+  "solved": 139,
+  "drafts": 191,
+  "without doubt": [
+   164,
+   128
+  ],
+  "doubtful": [
+   27,
+   11
+  ],
+  "scores": {
+   "0": 9,
+   "1": 25,
+   "2": 16,
+   "3": 11,
+   "4": 12,
+   "5": 127
+  },
+  "tokens": 4751,
+  "calls": 2.85,
+  "seconds": 29.8,
+  "article was read": 143,
+  "article was copied": 117
+ }
+]

@@ -49,7 +49,7 @@ function render() {
     cells[i].title = cells[i].getAttribute("aria-label");
   });
   const solved = drafts.filter((draft) => state(draft) === "solved").length;
-  $("counts").textContent = `${solved} of ${drafts.length} drafts solve the customer's problem. Showing ${shown.filter(Boolean).length}.`;
+  $("counts").textContent = `${solved} of ${drafts.length} customers get a draft that solves their problem. Showing ${shown.filter(Boolean).length}.`;
   $("key").replaceChildren();
   for (const [kind, { count, label }] of Object.entries(totals).sort((a, b) => b[1].count - a[1].count)) {
     const item = node("li", undefined, $("key"));

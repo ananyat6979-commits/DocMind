@@ -15,7 +15,7 @@ import pytest
 
 pytest.importorskip("langgraph")
 
-from docmind.cases import setup  # noqa: E402
+from docmind.cases import agent, setup  # noqa: E402
 from docmind.cases.__main__ import check, draft_all, report  # noqa: E402
 from docmind.cases.agent import DOUBT, GREETING, NOT_READ, NOTHING, REPLY_BYTES, CaseAgent, Passage, compose  # noqa: E402
 from docmind.cases.articles import blocks, from_html, load, pieces, sections  # noqa: E402
@@ -55,6 +55,20 @@ def drafted(library, *answers, message="How do I block time?", **options):
     return asyncio.run(CaseAgent(library, model, **options).draft(message)), model
 
 
+def test_an_article_is_shown_whole_while_there_is_room(tmp_path, monkeypatch):
+    steps = [f"{n}. Step {n} of a list that is so long that it has to be cut into two pieces." for n in range(1, 21)]
+    whole = ["How plans work.", "To cancel a plan:\n" + "\n".join(steps), "Pauses\nA paused plan starts again by itself."]
+    store = CorpusStore(tmp_path / "help.db")
+    assert load([{"title": "Your plan", "url": "https://help.example/plan", "text": "\n## ".join(whole)}, *ARTICLES], store) == 4
+
+    def found():
+        return [passage.text for passage in agent.find(HybridRetriever(store), "Does a paused plan start again by itself?", 1)]
+
+    assert found() == whole
+    monkeypatch.setattr(agent, "ROOM", 1000)
+    assert found()[-1] == whole[-1] and whole[0] not in found()
+
+
 def test_html_keeps_its_steps():
     text = from_html("<div><p>Do this:</p><ol start='3'><li>Click <b>Add</b>.</li><li><div>Save.</div><ul><li>Or wait.</li></ul></li></ol>"
                      "<h2>Good to know</h2><p>It&nbsp;is free.</p><script>x()</script></div>")
@@ -87,10 +101,23 @@ def test_it_searches_again_and_then_gives_up(library):
 
 
 def test_the_second_look_marks_doubtful_drafts(library):
-    draft, _ = drafted(library, {"passages": [1]}, "No, it is about something else.")
-    assert draft.reply and draft.reason == DOUBT
+    draft, model = drafted(library, {"passages": [1]}, "No, it is about something else.", "")
+    assert draft.reply and draft.reason == DOUBT and len(model.asked) == 3
     sure, model = drafted(library, {"passages": [1]}, second_look=False)
     assert sure.reply and not sure.reason and len(model.asked) == 1
+
+
+def test_a_doubtful_draft_gets_another_search(library):
+    """Each search finds one article here, so the first one can't find both."""
+    def second(*answers):
+        draft, _ = drafted(library, {"passages": [1]}, "No", "refund money back", *answers, message="How do I block time in my calendar?", pieces=1)
+        assert draft.searches[1] == "refund money back"
+        return [p.title for p in draft.passages], draft.reason
+
+    first, other = (article["title"] for article in ARTICLES)
+    assert second({"passages": [3]}, "Yes") == ([other], "")
+    for nothing_better in ({"passages": []}, "not JSON"):
+        assert second(nothing_better) == ([first], DOUBT)
 
 
 @pytest.mark.parametrize("answer", ["not JSON", "{\"passages\": \"all\"}", "{}", json.dumps({"passages": [99, 0, -1]})])

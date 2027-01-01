@@ -19,6 +19,7 @@ from docmind.retrieval.hybrid import HybridRetriever
 from docmind.store import CorpusStore
 
 PIECE = 1200  # characters, like the other documents
+SECTION = 2400  # A longer section is cut, because a reply has room for 3,900 bytes.
 # What found the right article most often, see reports/releases/r17: 30 pieces that share words with the
 # question and 30 with a similar meaning, and then this model puts them in order.
 CANDIDATES = 30
@@ -110,9 +111,6 @@ def blocks(text: str) -> list[str]:
     return found
 
 
-def sections(text: str) -> list[str]:
-    """Each heading with everything below it. This is what a customer needs to read in one go."""
-    return [part.removeprefix("## ").strip() for part in re.split(r"\n+(?=## )", text) if part.strip()]
 
 
 def _bounded(block: str, size: int) -> Iterator[str]:
@@ -143,6 +141,17 @@ def pieces(text: str, size: int = PIECE) -> list[str]:
         else:
             result.append(block)
     return result
+
+
+def joined(parts: list[str]) -> str:
+    """The pieces of an article as one text again. A list that was cut goes on without an empty line."""
+    return "".join((("\n" if _ITEM.match(part) else "\n\n") if n else "") + part for n, part in enumerate(parts))
+
+
+def sections(text: str) -> list[str]:
+    """Each heading with everything below it. This is what a customer needs to read in one go."""
+    found = [part.removeprefix("## ").strip() for part in re.split(r"\n+(?=## )", text) if part.strip()]
+    return [part for section in found for part in ([section] if len(section) <= SECTION else pieces(section, SECTION))]
 
 
 def read(path: Path) -> Iterator[dict[str, str]]:
