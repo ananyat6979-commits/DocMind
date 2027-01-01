@@ -62,15 +62,14 @@ def _grant(salesforce: Salesforce, permissions: str, person: str) -> None:
 
 def people(salesforce: Salesforce) -> str:
     """Give the administrator the reviewer's rights and create the agent's account. Returns its username."""
-    me = salesforce.call("GET", "/services/oauth2/userinfo")
     admin = _first(salesforce, "SELECT Id, Email, TimeZoneSidKey, LocaleSidKey, EmailEncodingKey, LanguageLocaleKey "
-                               f"FROM User WHERE Id = '{me['user_id']}'")
+                               f"FROM User WHERE Id = '{salesforce.user}'")
     _grant(salesforce, "DocMind_reviewer", admin["Id"])
     found = list(salesforce.query(f"SELECT Id, Username FROM User WHERE Name = '{AGENT}'"))
     if found:
         agent, username = found[0]["Id"], found[0]["Username"]
     else:
-        username = f"agent.{me['organization_id'].lower()}@docmind.example"
+        username = f"agent.{salesforce.organization.lower()}@docmind.example"
         profile = _first(salesforce, "SELECT Id FROM Profile WHERE Name = 'Minimum Access - Salesforce'")["Id"]
         agent = salesforce.create("User", {
             "FirstName": AGENT.split()[0], "LastName": AGENT.split()[1], "Alias": "docmind", "Username": username,
@@ -78,6 +77,16 @@ def people(salesforce: Salesforce) -> str:
                 "Email", "TimeZoneSidKey", "LocaleSidKey", "EmailEncodingKey", "LanguageLocaleKey")}})
     _grant(salesforce, "DocMind_agent", str(agent))
     return username
+
+
+def test(salesforce: Salesforce) -> str:
+    """Run the tests in salesforce/classes inside Salesforce. It takes back everything they do there."""
+    result = salesforce.call("POST", f"/services/data/{API}/tooling/runTestsSynchronous",
+                             json={"tests": [{"className": "ReplyDraftTest"}]})
+    if result["numFailures"] or not result["numTestsRun"]:
+        raise SystemExit("Salesforce's own tests failed:\n" + "\n".join(
+            f"- {f.get('methodName')}: {f.get('message')} {f.get('stackTrace') or ''}" for f in result["failures"]))
+    return f"{result['numTestsRun']} tests passed inside Salesforce"
 
 
 def add_cases(salesforce: Salesforce, messages: list[str]) -> int:

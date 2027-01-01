@@ -11,7 +11,7 @@ def build(out):
     out=out.resolve()
     if out!=ROOT/'.site-dist':raise ValueError('Use the dedicated ignored static output directory')
     out.mkdir(exist_ok=True)
-    for name in ('index.html','styles.css','app.js'):shutil.copyfile(ROOT/'showcase'/name,out/name)
+    for name in ('index.html','styles.css','app.js','cases.html','cases.js','cases.json','cases-licence.txt'):shutil.copyfile(ROOT/'showcase'/name,out/name)
     fonts=out/'fonts';fonts.mkdir(exist_ok=True)
     for name in ('hyperlegible-next.woff2','hyperlegible-mono.woff2','OFL.txt'):shutil.copyfile(ROOT/'showcase/fonts'/name,fonts/name)
     target=out/'assets/demo';target.mkdir(parents=True,exist_ok=True)

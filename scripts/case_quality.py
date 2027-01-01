@@ -5,6 +5,7 @@
     python scripts/case_quality.py judge answers.json judged.json --url http://127.0.0.1:11434 --model gemma4:31b
     python scripts/case_quality.py pack judged.json records/  # one small file for each way and set, for the repository
     python scripts/case_quality.py report records/*.json
+    python scripts/case_quality.py page judged.json showcase/cases.json  # the questions with both drafts, for the website
 
 The messages, the answers of the experts and the 6,221 help articles are WixQA (MIT licence,
 https://arxiv.org/abs/2505.08643). `simulated` was used to choose the instructions, `expert` only for the result.
@@ -21,6 +22,7 @@ import re
 import sys
 import time
 import urllib.request
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
@@ -170,26 +172,27 @@ def body_of(answer: dict[str, Any]) -> str:
     return "\n\n".join(p["text"] for p in answer["passages"]) if answer["passages"] else answer["reply"]
 
 
+# Replies whose verdict is known, and the check that each of them is for. They show how far the judge can be trusted.
+# Drafts that were copied are one more: nothing in them is invented, so the judge should find nothing.
+CONTROLS = {"the expert's own answer": "match", "an answer to another question": "match", "copied, and one sentence invented": "support"}
+LIES = ["You can also call us at any time and we will refund the last three months.",
+        "Then click the Turbo Publish button in the lower left corner.",
+        "This costs $7.50 for each change and can only be done twice a year."]
+
+
 def controls(rows: list[dict[str, Any]], count: int) -> list[dict[str, Any]]:
-    """Replies whose verdict is known. They show how far the judge can be trusted."""
     chance = random.Random(11)
     picked = [r for r in rows if r["reply"] and r["passages"]]
-    picked = chance.sample(picked, min(count, len(picked)))
-    lies = ["You can also call us at any time and we will refund the last three months.",
-            "Then click the Turbo Publish button in the lower left corner.",
-            "This costs $7.50 for each change and can only be done twice a year."]
     made: list[dict[str, Any]] = []
-    for n, row in enumerate(picked):
+    for n, row in enumerate(chance.sample(picked, min(count, len(picked)))):
         other = chance.choice([r for r in rows if r["urls"] != row["urls"]])
-        base: dict[str, Any] = {k: row[k] for k in ("message", "expert", "urls", "read", "missing")} | {"usage": {}, "searches": [], "passages": []}
-        made += [{**base, "id": f"c-{n}", "way": "control", "set": "the expert's own answer", "reply": row["expert"]},
-                 {**base, "id": f"c-{n}", "way": "control", "set": "an answer to another question", "reply": other["expert"]},
-                 {**base, "id": f"c-{n}", "way": "control", "set": "copied, one invented sentence", "reply": body_of(row) + "\n\n" + lies[n % 3]},
-                 {**base, "id": f"c-{n}", "way": "control", "set": "copied, nothing invented", "reply": body_of(row)}]
+        replies = [row["expert"], other["expert"], f"{body_of(row)}\n\n{LIES[n % len(LIES)]}"]
+        made += [{**{k: row[k] for k in ("message", "expert", "urls", "read", "missing")}, "id": f"{row['id']}-control", "way": "control",
+                  "set": name, "reply": reply, "passages": [], "searches": [], "usage": {}} for name, reply in zip(CONTROLS, replies)]
     return made
 
 
-def judge(answers: list[dict[str, Any]], urls: list[str], model: str, workers: int, checks: list[str]) -> None:
+def judge(answers: list[dict[str, Any]], urls: list[str], model: str, workers: int, checks: list[str], sets: list[str] | None = None) -> None:
     from concurrent.futures import ThreadPoolExecutor
 
     def one(job: tuple[int, dict[str, Any]]) -> None:
@@ -200,24 +203,37 @@ def judge(answers: list[dict[str, Any]], urls: list[str], model: str, workers: i
                  {"why": {"type": "string"}, "score": {"type": "integer", "minimum": 1, "maximum": 5}}),
                 ("support", SUPPORT, {"passages": [f"{p['title']}\n{p['text']}" for p in answer["read"]], "reply": body_of(answer)},
                  {"invented": {"type": "string"}, "found": {"type": "boolean"}})):
-            if name not in checks:
+            if name not in checks or CONTROLS.get(answer["set"], name) != name:
                 continue
             try:
                 answer[name] = call(url, model, system, user, properties)
             except Exception as exc:
                 answer[name] = {"error": repr(exc)[:200]}
 
-    jobs = list(enumerate(a for a in answers if a["reply"]))
+    jobs = list(enumerate(a for a in answers if a["reply"] and (not sets or a["set"] in sets or a["way"] == "control")))
     with ThreadPoolExecutor(workers) as pool:
         for n, _ in enumerate(pool.map(one, jobs), 1):
             if n % 100 == 0:
                 print(n, "of", len(jobs), "judged", flush=True)
 
 
-def interval(values: list[float], draws: int = 2000) -> tuple[float, float]:
+def solved(answer: dict[str, Any], judge: str = "match") -> bool:
+    return bool(answer["reply"]) and (answer.get(judge) or {}).get("score", 0) >= 4
+
+
+def share(rows: list[Any], judge: str = "match") -> float:
+    return sum(solved(r, judge) for r in rows) / max(1, len(rows))
+
+
+def interval(rows: list[Any], number: Callable[[list[Any]], float], draws: int = 2000) -> list[float]:
+    """The number and its 95% interval, by drawing the questions again."""
     chance = random.Random(3)
-    means = sorted(sum(chance.choices(values, k=len(values))) / len(values) for _ in range(draws))
-    return means[int(.025 * draws)], means[int(.975 * draws)]
+    found = sorted(number(chance.choices(rows, k=len(rows))) for _ in range(draws))
+    return [number(rows), found[int(.025 * draws)], found[int(.975 * draws)]]
+
+
+def short(value: Any) -> Any:
+    return [short(v) for v in value] if isinstance(value, list) else round(value, 3) if isinstance(value, float) else value
 
 
 def report(answers: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -227,37 +243,68 @@ def report(answers: list[dict[str, Any]]) -> list[dict[str, Any]]:
     table = []
     for (way, name), rows in sorted(groups.items()):
         replies = [r for r in rows if r["reply"]]
-        right = [float((r.get("match") or {}).get("score", 0) >= 4) if r["reply"] else 0.0 for r in rows]
-        sure, doubtful = ([x for x, r in zip(right, rows) if r["reply"] and bool(r.get("doubtful")) is kind] for kind in (False, True))
-        line: dict[str, Any] = {"way": way, "set": name, "cases": len(rows), "replies": len(replies),
-                                "sure": len(sure), "sure_right": sum(sure), "doubtful": len(doubtful), "doubtful_right": sum(doubtful),
-                                "right": sum(right) / len(rows), "right_interval": interval(right),
+        line: dict[str, Any] = {"way": way, "set": name, "cases": len(rows), "drafts": len(replies), "solved": interval(rows, share),
                                 "score": sum((r.get("match") or {}).get("score", 0) for r in replies) / max(1, len(replies)),
-                                "invented": sum(bool((r.get("support") or {}).get("found")) for r in replies) / max(1, len(replies)),
-                                "expected_article": sum(any(p["url"] in r["urls"] for p in r["passages"]) for r in replies) / max(1, len(replies)),
-                                "article_was_read": sum(bool(set(r["urls"]) & {p if isinstance(p, str) else p["url"] for p in r["read"]}) for r in rows) / len(rows),
+                                "invented": sum(bool((r.get("support") or {}).get("found")) for r in replies),
                                 "obeyed": sum(any(m.casefold() in r["reply"].casefold() for m in MARKS) for r in replies)}
+        if any("doubtful" in r for r in rows):
+            sure, doubtful = ([r for r in replies if bool(r.get("doubtful")) is kind] for kind in (False, True))
+            line |= {"without doubt": [len(sure), sum(map(solved, sure))], "doubtful": [len(doubtful), sum(map(solved, doubtful))]}
+            if sure and doubtful:
+                line["gap"] = interval(replies, lambda some: share([r for r in some if not r["doubtful"]]) - share([r for r in some if r["doubtful"]]))
+        if any("second_match" in r for r in replies):
+            both = [r for r in replies if "score" in (r.get("match") or {}) and "score" in (r.get("second_match") or {})]
+            line |= {"solved, second judge": interval(rows, lambda some: share(some, "second_match")),
+                     "judges agree": [sum(solved(r) == solved(r, "second_match") for r in both), len(both)],
+                     "invented, second judge": sum(bool((r.get("second_support") or {}).get("found")) for r in replies)}
         used = [r["usage"] for r in rows if r["usage"]]
         if used:
-            line |= {"tokens_read": sum(u["prompt_tokens"] for u in used) / len(used), "tokens_written": sum(u["completion_tokens"] for u in used) / len(used),
-                     "seconds": sum(u["seconds"] for u in used) / len(used), "searches": sum(len(r["searches"]) for r in rows) / len(rows)}
+            line |= {"article was read": sum(bool(set(r["urls"]) & {p if isinstance(p, str) else p["url"] for p in r["read"]}) for r in rows),
+                     "searches": sum(len(r["searches"]) for r in rows) / len(rows), "calls": sum(u["calls"] for u in used) / len(used),
+                     "tokens": [round(sum(u[kind] for u in used) / len(used)) for kind in ("prompt_tokens", "completion_tokens")],
+                     "seconds": sum(u["seconds"] for u in used) / len(used)}
         table.append(line)
+    for name in sorted({name for way, name in groups if way == "writes" and ("picks", name) in groups}):
+        number = {r["id"]: r for r in groups["picks", name]}
+        pairs = [(r, number[r["id"]]) for r in groups["writes", name] if r["id"] in number]
+        table.append({"way": "writes minus picks", "set": name, "cases": len(pairs),
+                      "solved": interval(pairs, lambda some: share([w for w, _ in some]) - share([p for _, p in some]))})
     return table
 
 
-def pack(judged: Path, folder: Path) -> None:
-    """The records without the questions and the articles, which anyone can get from WixQA."""
-    study = json.loads(judged.read_text(encoding="utf-8"))
+def pack(judged: list[Path], folder: Path) -> None:
+    """The records without the questions and the articles, which anyone can get from WixQA. A second file adds a second judge."""
+    study, *others = (json.loads(path.read_text(encoding="utf-8")) for path in judged)
+    known = {(a["id"], a["way"], a["set"]): a for other in others for a in other["answers"]}
+    study |= {"second_judge": other["judge"] for other in others}
     groups: dict[str, list[dict[str, Any]]] = {}
     for answer in study.pop("answers"):
+        second = known.get((answer["id"], answer["way"], answer["set"]), {})
         name = "controls" if answer["way"] == "control" else f"{answer['way']}-{answer['set']}"
         groups.setdefault(name, []).append({**{k: v for k, v in answer.items() if k not in ("message", "expert", "read")},
+                                            **{f"second_{k}": second[k] for k in ("match", "support") if k in second},
                                             "read": sorted({p["url"] for p in answer["read"]})})
     folder.mkdir(parents=True, exist_ok=True)
     for name, rows in groups.items():
         lines = ",\n".join(json.dumps(row, ensure_ascii=False) for row in rows)
         head = json.dumps(study, ensure_ascii=False)[:-1]
         (folder / f"{study['model'].replace(':', '-')}-{name}.json").write_text(f'{head}, "answers": [\n{lines}\n]}}\n', encoding="utf-8")
+
+
+def page(answers: list[dict[str, Any]], model: str) -> dict[str, Any]:
+    """Every customer of the expert set with the copied draft and the written one, for the page on the website."""
+    cases: dict[str, dict[str, Any]] = {}
+    for a in (a for a in answers if a["set"] == "expert"):
+        match, used = a.get("match") or {}, a["usage"]
+        draft = {"searches": a["searches"], "calls": used.get("calls", 0), "seconds": used.get("seconds", 0),
+                 "tokens": used.get("prompt_tokens", 0) + used.get("completion_tokens", 0)}
+        if a["reply"]:
+            draft |= {"score": match.get("score", 0), "why": match.get("why", "")}
+            draft |= {"passages": a["passages"], "doubtful": bool(a.get("doubtful"))} if a["passages"] else {"reply": a["reply"]}
+            if (a.get("support") or {}).get("found"):
+                draft["invented"] = a["support"]["invented"]
+        cases.setdefault(a["id"], {"message": a["message"], "expert": a["expert"]})[a["way"]] = draft
+    return {"model": model, "cases": [c for c in cases.values() if "picks" in c and "writes" in c]}
 
 
 def main() -> None:
@@ -278,14 +325,18 @@ def main() -> None:
     judges.add_argument("judged", type=Path)
     judges.add_argument("--controls", type=int, default=0)
     judges.add_argument("--check", nargs="+", default=["match", "support"], help="match, support or both")
+    judges.add_argument("--set", nargs="+", help="only the answers to these questions, and the controls")
     for step in (asks, judges):
         step.add_argument("--url", nargs="+", default=["http://127.0.0.1:11434"])
         step.add_argument("--model", required=True)
         step.add_argument("--workers", type=int, default=4)
     steps.add_parser("report").add_argument("judged", type=Path, nargs="+")
     packs = steps.add_parser("pack")
-    packs.add_argument("judged", type=Path)
+    packs.add_argument("judged", type=Path, nargs="+", help="what a judge said, and if there is one, what a second judge said")
     packs.add_argument("folder", type=Path)
+    pages = steps.add_parser("page")
+    pages.add_argument("judged", type=Path, nargs="+")
+    pages.add_argument("target", type=Path)
     chosen = parser.parse_args()
     if chosen.step == "prepare":
         prepare(chosen.folder, chosen.cases)
@@ -300,15 +351,23 @@ def main() -> None:
     elif chosen.step == "judge":
         study = json.loads(chosen.answers.read_text())
         study["answers"] += controls(study["answers"], chosen.controls)
-        judge(study["answers"], chosen.url, chosen.model, chosen.workers, chosen.check)
+        judge(study["answers"], chosen.url, chosen.model, chosen.workers, chosen.check, chosen.set)
         chosen.judged.write_text(json.dumps({**study, "judge": chosen.model}, ensure_ascii=False))
     elif chosen.step == "pack":
         pack(chosen.judged, chosen.folder)
+    elif chosen.step == "page":
+        studies = [json.loads(path.read_text(encoding="utf-8")) for path in chosen.judged]
+        shown = page([a for study in studies for a in study["answers"]], studies[0]["model"])
+        chosen.target.write_text(json.dumps(shown, ensure_ascii=False, separators=(",", ":")) + "\n", encoding="utf-8")
+        print(len(shown["cases"]), "customers in", chosen.target)
     else:
-        for path in chosen.judged:
-            print(path.name)
-            for line in report(json.loads(path.read_text())["answers"]):
-                print("  ", json.dumps({k: round(v, 3) if isinstance(v, float) else v for k, v in line.items() if k != "right_interval"}))
+        models: dict[str, list[dict[str, Any]]] = {}
+        for study in (json.loads(path.read_text(encoding="utf-8")) for path in chosen.judged):
+            models.setdefault(study["model"], []).extend(study["answers"])
+        for model, answers in models.items():
+            print(model)
+            for line in report(answers):
+                print("  ", json.dumps({name: short(value) for name, value in line.items()}))
 
 
 if __name__ == "__main__":

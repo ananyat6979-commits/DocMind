@@ -59,6 +59,7 @@ class Salesforce:
         self._client = client or httpx.Client(timeout=60)
         self._sleep = sleep
         self._token = ""
+        self.organization, self.user = "", ""  # Whom the keys act for. Known after the first request.
 
     @classmethod
     def from_environment(cls) -> Salesforce:
@@ -72,7 +73,9 @@ class Salesforce:
                                      data={"grant_type": "client_credentials", **self._keys})
         if response.status_code != 200:
             raise _error(response)
-        self._token = response.json()["access_token"]
+        answer = response.json()
+        self._token = answer["access_token"]
+        self.organization, self.user = answer["id"].split("/")[-2:]
 
     def call(self, method: str, path: str, **request: Any) -> Any:
         """Ask until there is an answer. Only for requests that may arrive twice."""

@@ -14,6 +14,9 @@ concurrency:
   group: cases
 env:
   PYTHONUTF8: "1"
+defaults:
+  run:
+    shell: bash # A step also fails when the command before a pipe does.
 jobs:
   prepare:
     if: ${{ !startsWith(inputs.step, '3') }}
@@ -41,7 +44,7 @@ jobs:
           SF_DOMAIN: ${{ secrets.SF_DOMAIN }}
           SF_CLIENT_ID: ${{ secrets.SF_CLIENT_ID }}
           SF_CLIENT_SECRET: ${{ secrets.SF_CLIENT_SECRET }}
-        run: python -m docmind.cases setup --messages study/cases.jsonl | tee "$GITHUB_STEP_SUMMARY"
+        run: python -m docmind.cases setup --messages study/cases.jsonl 2>&1 | tee "$GITHUB_STEP_SUMMARY"
   draft:
     if: startsWith(inputs.step, '2')
     needs: prepare
@@ -87,7 +90,7 @@ jobs:
           DOCMIND_LLM_PROVIDER: gateway
           DOCMIND_GATEWAY_URL: http://127.0.0.1:11434
           DOCMIND_LLM_MODEL: qwen2.5:7b
-        run: python -m docmind.cases draft --library study/help.db --part ${{ matrix.part }}/4
+        run: python -m docmind.cases draft --library study/help.db --limit 50 --part ${{ matrix.part }}/4
   count:
     if: ${{ always() && !startsWith(inputs.step, '1') }}
     needs: draft

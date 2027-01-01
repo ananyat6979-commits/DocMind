@@ -2,6 +2,8 @@
 <PermissionSet xmlns="http://soap.sforce.com/2006/04/metadata">
     <customPermissions><enabled>true</enabled><name>DocMind_agent</name></customPermissions>
     <description>The account of the agent. It can read cases and add drafts. It can't change, delete or send anything.</description>
+    <fieldPermissions><editable>false</editable><field>Case.Description</field><readable>true</readable></fieldPermissions>
+    <fieldPermissions><editable>false</editable><field>Case.Subject</field><readable>true</readable></fieldPermissions>
     <fieldPermissions><editable>true</editable><field>Reply_Draft__c.Message__c</field><readable>true</readable></fieldPermissions>
     <fieldPermissions><editable>true</editable><field>Reply_Draft__c.Reply__c</field><readable>true</readable></fieldPermissions>
     <fieldPermissions><editable>true</editable><field>Reply_Draft__c.First_Version__c</field><readable>true</readable></fieldPermissions>

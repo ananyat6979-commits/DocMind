@@ -1,11 +1,13 @@
 """The agent for support cases. Its tests need langgraph, see requirements-lock-cases.in."""
 import asyncio
 import copy
+import io
 import json
 import random
 import subprocess
 import sys
 import xml.etree.ElementTree as ET
+import zipfile
 from pathlib import Path
 
 import httpx
@@ -13,6 +15,7 @@ import pytest
 
 pytest.importorskip("langgraph")
 
+from docmind.cases import setup  # noqa: E402
 from docmind.cases.__main__ import check, draft_all, report  # noqa: E402
 from docmind.cases.agent import DOUBT, GREETING, NOTHING, REPLY_BYTES, CaseAgent, Passage, compose  # noqa: E402
 from docmind.cases.articles import blocks, from_html, load, pieces, sections  # noqa: E402
@@ -244,5 +247,51 @@ def test_the_stand_in_has_the_rights_of_the_real_files():
         given = {(right.findtext("m:object", "", space), ours) for right in
                  ET.parse(files / f"{file}.permissionset").findall("m:objectPermissions", space)
                  for theirs, ours in names.items() if right.findtext(f"m:allow{theirs}", "", space) == "true"}
-        # Salesforce lets everybody write comments on a case they can read. A rule stops the agent.
+        # Salesforce lets everybody write comments on a case they can read. A trigger stops the agent.
         assert given | {("CaseComment", "create"), ("CaseComment", "read"), ("Case", "create")} >= RIGHTS[role] >= given
+
+
+def test_the_package_lists_every_file():
+    space = {"m": "http://soap.sforce.com/2006/04/metadata"}
+    folder = Path(__file__).resolve().parents[1] / "salesforce"
+    listed = {(kind.findtext("m:name", "", space), member.text) for kind in ET.parse(folder / "package.xml").findall("m:types", space)
+              for member in kind.findall("m:members", space)}
+    kinds = {".cls": "ApexClass", ".customPermission": "CustomPermission", ".flow": "Flow", ".layout": "Layout", ".object": "CustomObject",
+             ".permissionset": "PermissionSet", ".tab": "CustomTab", ".trigger": "ApexTrigger"}
+    assert listed == {(kinds[file.suffix], file.stem) for file in folder.rglob("*.*") if file.suffix in kinds}
+
+
+def test_setup_prepares_an_account():
+    """Canned answers, in place of a new Salesforce account."""
+    rows = {"FROM PermissionSetAssignment": [], "FROM PermissionSet": [{"Id": "0PS"}], "FROM Profile": [{"Id": "00e"}], "FROM Case": [{"Description": "Old"}],
+            "FROM User WHERE Name": [], "FROM User WHERE Id = 'person'": [{"Id": "person", "Email": "me@example.com", "TimeZoneSidKey": "Asia/Kolkata",
+                                                                         "LocaleSidKey": "en_IN", "EmailEncodingKey": "UTF-8", "LanguageLocaleKey": "en_US"}]}
+    created, failures, signed_in = [], [], {"access_token": "token", "id": "https://login.salesforce.com/id/00DORG/person"}
+
+    def answer(request):
+        path, body = request.url.path.removeprefix("/services/data/v65.0/"), request.content
+        if path == "/services/oauth2/token":
+            return httpx.Response(200, json=signed_in)
+        if path == "query":
+            found = next(answer for part, answer in rows.items() if part in request.url.params["q"])
+            return httpx.Response(200, json={"records": found, "done": True})
+        if path == "metadata/deployRequest":
+            archive = zipfile.ZipFile(io.BytesIO(body[body.index(b"PK"):]))
+            assert "package.xml" in archive.namelist() and "triggers/AgentWritesNoComments.trigger" in archive.namelist()
+            return httpx.Response(201, json={"id": "0Af"})
+        if path == "metadata/deployRequest/0Af":
+            return httpx.Response(200, json={"deployResult": {"done": True, "success": True}})
+        if path == "tooling/runTestsSynchronous":
+            return httpx.Response(200, json={"numTestsRun": 4, "numFailures": len(failures), "failures": failures})
+        created.append((path.removeprefix("sobjects/"), json.loads(body)))
+        return httpx.Response(201, json={"id": f"new-{len(created)}"})
+
+    salesforce = Salesforce("x.my.salesforce.com", "id", "secret", httpx.Client(transport=httpx.MockTransport(answer)))
+    setup.install(salesforce)
+    assert setup.people(salesforce) == "agent.00dorg@docmind.example"
+    assert setup.add_cases(salesforce, ["Old", "How do I block time?"]) == 1 and setup.test(salesforce) == "4 tests passed inside Salesforce"
+    assert [kind for kind, _ in created] == ["PermissionSetAssignment", "User", "PermissionSetAssignment", "Case"]
+    assert created[1][1]["Email"] == "me@example.com" and created[2][1]["AssigneeId"] == "new-2"
+    failures.append({"methodName": "theAgentCannotApprove", "message": "no"})
+    with pytest.raises(SystemExit, match="theAgentCannotApprove: no"):
+        setup.test(salesforce)

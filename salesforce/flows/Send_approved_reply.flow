@@ -34,7 +34,7 @@
         <label>Find newer comment</label>
         <locationX>0</locationX>
         <locationY>0</locationY>
-        <assignNullValuesIfNoRecordsFound>true</assignNullValuesIfNoRecordsFound>
+        <assignNullValuesIfNoRecordsFound>false</assignNullValuesIfNoRecordsFound>
         <connector><targetReference>Was_something_written_since</targetReference></connector>
         <filterLogic>and</filterLogic>
         <filters>
@@ -49,6 +49,7 @@
         </filters>
         <getFirstRecordOnly>true</getFirstRecordOnly>
         <object>CaseComment</object>
+        <queriedFields>Id</queriedFields>
         <storeOutputAutomatically>true</storeOutputAutomatically>
     </recordLookups>
     <decisions>

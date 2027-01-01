@@ -21,9 +21,15 @@ from docmind.cases.salesforce import API, DRAFT, Salesforce
 
 Record = dict[str, Any]
 _XML = {"m": "http://soap.sforce.com/2006/04/metadata"}
+_FILES = Path(__file__).resolve().parents[2] / "salesforce"
+_DRAFT = ET.parse(_FILES / "objects" / f"{DRAFT}.object").findall("m:fields", _XML)
 # The fields that a draft really has, and how long their texts may be.
-FIELDS = {field.findtext("m:fullName", "", _XML): int(field.findtext("m:length", "255", _XML)) for field in
-          ET.parse(Path(__file__).resolve().parents[2] / "salesforce" / "objects" / f"{DRAFT}.object").findall("m:fields", _XML)}
+FIELDS = {field.findtext("m:fullName", "", _XML): int(field.findtext("m:length", "255", _XML)) for field in _DRAFT}
+# Fields that the agent may see. Nobody needs a right for the first ones and for fields that must be filled in.
+SEEN = {"Case.Id", "Case.CaseNumber", "Case.IsClosed", f"{DRAFT}.Id"} | {
+    f"{DRAFT}.{field.findtext('m:fullName', '', _XML)}" for field in _DRAFT if field.findtext("m:required", "", _XML) == "true"} | {
+    right.findtext("m:field", "", _XML) for right in
+    ET.parse(_FILES / "permissionsets" / "DocMind_agent.permissionset").findall("m:fieldPermissions", _XML)}
 # What each account may do. The same as in salesforce/permissionsets.
 RIGHTS = {"agent": {("Case", "read"), (DRAFT, "read"), (DRAFT, "create"), ("CaseComment", "create")},
           "person": {("Case", "read"), ("Case", "create"), ("Case", "edit"), (DRAFT, "read"), (DRAFT, "edit"),
@@ -62,7 +68,7 @@ class StandIn:
                 return httpx.Response(400, json={"error": "invalid_client", "error_description": "invalid client"})
             token = f"{role}-{len(self.requests)}"
             self._valid.add(token)
-            return httpx.Response(200, json={"access_token": token})
+            return httpx.Response(200, json={"access_token": token, "id": f"https://login.salesforce.com/id/organization/{role}"})
         fault = next(self.faults, "")
         if fault == "no connection":
             raise httpx.ConnectError("refused", request=request)
@@ -126,7 +132,7 @@ class StandIn:
         return 204, None
 
     def _ruled(self, kind: str, old: Record | None, new: Record, role: str) -> Record:
-        """The validation rules."""
+        """The validation rules, and the trigger for comments."""
         def refuse(message: str) -> None:
             raise Refused(400, "FIELD_CUSTOM_VALIDATION_EXCEPTION", message)
         if kind == "CaseComment" and role == "agent":
@@ -172,6 +178,9 @@ class StandIn:
             raise Refused(400, "MALFORMED_QUERY", soql)
         if (match["kind"], "read") not in RIGHTS[role]:
             raise Refused(400, "INVALID_TYPE", f"sObject type '{match['kind']}' is not supported.")
+        hidden = [field for field in match["fields"].split(", ") if role == "agent" and f"{match['kind']}.{field}" not in SEEN]
+        if hidden:
+            raise Refused(400, "INVALID_FIELD", f"No such column '{hidden[0]}' on entity '{match['kind']}'.")
         rows = list(self.records[match["kind"]].values())
         for condition in (match["where"] or "").split(" AND "):
             if condition == "IsClosed = false":

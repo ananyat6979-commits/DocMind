@@ -138,6 +138,7 @@ def main() -> None:
         if chosen.messages:
             messages = [json.loads(line)["question"] for line in chosen.messages.read_text(encoding="utf-8").splitlines()]
             print(f"{prepare.add_cases(salesforce, messages)} cases added")
+        print(prepare.test(salesforce))
         print(f"Done. Now let the keys act for the agent instead of for you. Its username is {username}")
     elif chosen.step == "draft":
         from docmind.cases.articles import help_center

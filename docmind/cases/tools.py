@@ -61,7 +61,9 @@ def desk(salesforce: Salesforce, retriever: Any) -> MCPServer:
         picked = [shelf[number - 1] for number in dict.fromkeys(chosen)]
         draft = Draft(compose(picked) if picked else None, NOTHING if not picked else "" if sure else DOUBT, picked, searches[-3:], shelf[-10:],
                       usage={"seconds": None, "prompt_tokens": 0, "completion_tokens": 0})
-        if salesforce.create(DRAFT, fields(cases[case], draft, "an assistant over MCP")) is None:
+        new = salesforce.create(DRAFT, fields(cases[case], draft, "an assistant over MCP"))
+        searches.clear()  # The next ones are for another case.
+        if new is None:
             return "This case had a draft already. Nothing was changed."
         return "The draft is saved. A person will read it in Salesforce before the customer gets anything."
 
