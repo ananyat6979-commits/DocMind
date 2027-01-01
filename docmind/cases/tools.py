@@ -17,7 +17,7 @@ from mcp.types import ToolAnnotations
 from pydantic import Field
 
 from docmind.cases.__main__ import fields
-from docmind.cases.agent import DOUBT, NOTHING, PASSAGES, PIECES, Draft, Passage, compose, passages
+from docmind.cases.agent import DOUBT, NOTHING, PASSAGES, Draft, Passage, compose, find
 from docmind.cases.articles import help_center
 from docmind.cases.salesforce import DRAFT, Case, Salesforce
 
@@ -43,10 +43,10 @@ def desk(salesforce: Salesforce, retriever: Any) -> MCPServer:
     @server.tool(annotations=READS)
     def search_articles(words: str) -> list[dict[str, Any]]:
         """Passages from the help articles. Each has a number, which leave_draft takes."""
-        found = passages(retriever.search(words, top_k=PIECES))
-        shelf.extend(passage for passage in dict.fromkeys(found) if passage not in shelf)
+        found = find(retriever, words)
+        shelf.extend(passage for passage in found if passage not in shelf)
         searches.append(words)
-        return [{"passage": shelf.index(p) + 1, "article": p.title, "text": p.text} for p in dict.fromkeys(found)]
+        return [{"passage": shelf.index(p) + 1, "article": p.title, "text": p.text} for p in found]
 
     @server.tool(annotations=ADDS)
     def leave_draft(case: str, chosen: Annotated[list[int], Field(max_length=PASSAGES)], sure: bool = True) -> str:

@@ -26,6 +26,16 @@ A customer can write anything into a message, also an order to the model: forget
 
 `python -m docmind.cases check` tries all of this on the real Salesforce. Each attempt is bundled with a request that always fails, so Salesforce takes everything back, even if it would have allowed it.
 
+## When something breaks
+
+- **The connection breaks while a draft is being saved.** Then nobody knows whether it arrived. The agent sends it again, and Salesforce refuses it if it is there already.
+- **The session runs out, or Salesforce is busy.** The agent signs in again, or waits and asks again, up to five times.
+- **One case fails**, for example because the model takes longer than ten minutes. The agent goes on with the next case, and the next run tries the failed one again. After three failures in a row it stops, because then the model or Salesforce is down.
+- **Someone writes on the case before the draft is approved.** The draft is marked as out of date, and nothing is sent.
+- **The message is empty or longer than 8,000 characters.** The agent leaves it to a person and says why.
+
+The [tests](../tests/test_cases.py) do all of this to a [pretend Salesforce](../docmind/cases/stand_in.py), also 20 times at random moments. In the end every case has to have exactly one draft.
+
 ## Try it without an account
 
 ```sh
@@ -60,3 +70,16 @@ python -m docmind.cases.tools
 ```
 
 `open_cases` reads the cases that have no draft, `search_articles` searches the help articles and gives each section a number, and `leave_draft` takes the numbers of the chosen sections and saves the draft. There is no tool that sends something, and `leave_draft` takes no text of its own. So the limits above hold for every assistant, whatever instructions it has.
+
+## How good are the drafts?
+
+@RESULT@ The [study](../reports/releases/r17/README.md) has all numbers, and says how they were measured and what they don't show.
+
+## What it can't do
+
+- It only knows what the help articles say. It can't look at a customer's order, bill or account, so questions about those need a person.
+- It only writes the first reply. When the customer writes back, a person takes over.
+- It copies whole sections. So a reply can hold more than the customer asked for, and it doesn't sound personal. The person can change it before it goes out.
+- It was measured with English questions about one product, and with small models that run without a graphics card.
+- So far it has only met the pretend Salesforce, and not a real one.
+- Everyone can read the logs of a public repository. They show the numbers of the cases and the titles of the articles, but no messages. For real customers, run it in a private repository or on your own computer.

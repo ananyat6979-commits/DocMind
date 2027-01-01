@@ -14,6 +14,7 @@ concurrency:
   group: cases
 env:
   PYTHONUTF8: "1"
+  DOCMIND_LLM_MODEL: qwen3.5:9b
 defaults:
   run:
     shell: bash # A step also fails when the command before a pipe does.
@@ -53,12 +54,12 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [1, 2, 3, 4]
+        part: [1, 2, 3, 4, 5, 6, 7, 8]
     services:
       ollama:
         image: ollama/ollama:0.40.25
         env:
-          OLLAMA_CONTEXT_LENGTH: 8192
+          OLLAMA_CONTEXT_LENGTH: 16384
           OLLAMA_KEEP_ALIVE: -1
         ports: ["11434:11434"]
     steps:
@@ -75,22 +76,22 @@ jobs:
           key: help-center-${{ hashFiles('docmind/cases/articles.py', 'docmind/embeddings.py', 'docmind/config.py', 'scripts/case_quality.py') }}
           fail-on-cache-miss: true
       - name: Load the model
-        run: docker exec ${{ job.services.ollama.id }} ollama pull qwen2.5:7b
+        run: docker exec ${{ job.services.ollama.id }} ollama pull "$DOCMIND_LLM_MODEL"
       - name: Make sure that the agent can only read cases and leave drafts
         env:
           SF_DOMAIN: ${{ secrets.SF_DOMAIN }}
           SF_CLIENT_ID: ${{ secrets.SF_CLIENT_ID }}
           SF_CLIENT_SECRET: ${{ secrets.SF_CLIENT_SECRET }}
         run: python -m docmind.cases check
-      - name: Draft replies for a quarter of the open cases
+      - name: Draft replies for an eighth of the open cases
         env:
           SF_DOMAIN: ${{ secrets.SF_DOMAIN }}
           SF_CLIENT_ID: ${{ secrets.SF_CLIENT_ID }}
           SF_CLIENT_SECRET: ${{ secrets.SF_CLIENT_SECRET }}
           DOCMIND_LLM_PROVIDER: gateway
           DOCMIND_GATEWAY_URL: http://127.0.0.1:11434
-          DOCMIND_LLM_MODEL: qwen2.5:7b
-        run: python -m docmind.cases draft --library study/help.db --limit 50 --part ${{ matrix.part }}/4
+          DOCMIND_REASONING_EFFORT: none # No hidden notes before the answer, they take minutes here.
+        run: python -m docmind.cases draft --library study/help.db --limit 50 --part ${{ matrix.part }}/8 --seconds 1200
   count:
     if: ${{ always() && !startsWith(inputs.step, '1') }}
     needs: draft

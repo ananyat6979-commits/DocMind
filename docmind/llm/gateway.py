@@ -85,6 +85,8 @@ class GatewayLLM(BaseLLM):
                    "max_tokens": kwargs.get("max_tokens", CONFIG.llm.max_tokens)}
         if stop:
             request["stop"] = stop
+        if "presence_penalty" in kwargs:
+            request["presence_penalty"] = kwargs["presence_penalty"]
         if kwargs.get("response_format"):
             request["response_format"] = kwargs["response_format"]
         if CONFIG.llm.reasoning_effort:

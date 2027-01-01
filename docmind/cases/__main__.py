@@ -22,7 +22,8 @@ logger = logging.getLogger("docmind.cases")
 
 def fields(case: Case, draft: Draft, model: str) -> dict[str, Any]:
     """A draft as Salesforce keeps it."""
-    shown = draft.passages or draft.read[:10]
+    first = {p.url: p for p in reversed(draft.read)}  # Without a draft, the start of each article that was read.
+    shown = draft.passages or [p for p in draft.read if first[p.url] is p][:10]
     sources = "".join(f"<p><b><a href=\"{html.escape(p.url)}\">{html.escape(p.title)}</a></b><br>"
                       f"{html.escape(p.text).replace(chr(10), '<br>')}</p>" for p in shown)
     return {"Case__c": case.id, "Reference__c": case.id, "Status__c": "Waiting", "Message__c": case.message,
