@@ -26,6 +26,16 @@ A customer can write anything into a message, also an order to the model: forget
 
 `python -m docmind.cases check` tries all of this on the real Salesforce. Each attempt is bundled with a request that always fails, so Salesforce takes everything back, even if it would have allowed it.
 
+## When something breaks
+
+- **The connection breaks while a draft is being saved.** Then nobody knows whether it arrived. The agent sends it again, and Salesforce refuses it if it is there already.
+- **The session runs out, or Salesforce is busy.** The agent signs in again, or waits and asks again, up to five times.
+- **One case fails**, for example because the model takes longer than ten minutes. The agent goes on with the next case, and the next run tries the failed one again. After three failures in a row it stops, because then the model or Salesforce is down.
+- **Someone writes on the case before the draft is approved.** The draft is marked as out of date, and nothing is sent.
+- **The message is empty or longer than 8,000 characters.** The agent leaves it to a person and says why.
+
+The [tests](../tests/test_cases.py) do all of this to a [pretend Salesforce](../docmind/cases/stand_in.py), also 20 times at random moments. In the end every case has to have exactly one draft.
+
 ## Try it without an account
 
 ```sh

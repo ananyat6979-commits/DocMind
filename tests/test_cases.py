@@ -15,7 +15,7 @@ import pytest
 
 pytest.importorskip("langgraph")
 
-from docmind.cases import setup  # noqa: E402
+from docmind.cases import agent, setup  # noqa: E402
 from docmind.cases.__main__ import check, draft_all, report  # noqa: E402
 from docmind.cases.agent import DOUBT, GREETING, NOT_READ, NOTHING, REPLY_BYTES, CaseAgent, Passage, compose  # noqa: E402
 from docmind.cases.articles import blocks, from_html, load, pieces, sections  # noqa: E402
@@ -53,6 +53,20 @@ def library(tmp_path):
 def drafted(library, *answers, message="How do I block time?", **options):
     model = Model(*answers)
     return asyncio.run(CaseAgent(library, model, **options).draft(message)), model
+
+
+def test_an_article_is_shown_whole_while_there_is_room(tmp_path, monkeypatch):
+    steps = [f"{n}. Step {n} of a list that is so long that it has to be cut into two pieces." for n in range(1, 21)]
+    whole = ["How plans work.", "To cancel a plan:\n" + "\n".join(steps), "Pauses\nA paused plan starts again by itself."]
+    store = CorpusStore(tmp_path / "help.db")
+    assert load([{"title": "Your plan", "url": "https://help.example/plan", "text": "\n## ".join(whole)}, *ARTICLES], store) == 4
+
+    def found():
+        return [passage.text for passage in agent.find(HybridRetriever(store), "Does a paused plan start again by itself?", 1)]
+
+    assert found() == whole
+    monkeypatch.setattr(agent, "ROOM", 1000)
+    assert found()[-1] == whole[-1] and whole[0] not in found()
 
 
 def test_html_keeps_its_steps():
