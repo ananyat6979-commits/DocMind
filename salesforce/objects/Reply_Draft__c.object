@@ -1,0 +1,159 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<CustomObject xmlns="http://soap.sforce.com/2006/04/metadata">
+    <label>Reply draft</label>
+    <pluralLabel>Reply drafts</pluralLabel>
+    <description>What the agent would answer to a case. A person approves it, changes it or turns it down.</description>
+    <nameField>
+        <label>Draft</label>
+        <type>AutoNumber</type>
+        <displayFormat>D-{0000}</displayFormat>
+    </nameField>
+    <deploymentStatus>Deployed</deploymentStatus>
+    <sharingModel>ReadWrite</sharingModel>
+    <enableReports>true</enableReports>
+    <enableSearch>true</enableSearch>
+    <fields>
+        <fullName>Case__c</fullName>
+        <label>Case</label>
+        <type>Lookup</type>
+        <referenceTo>Case</referenceTo>
+        <relationshipName>Reply_Drafts</relationshipName>
+        <relationshipLabel>Reply drafts</relationshipLabel>
+        <required>true</required>
+        <deleteConstraint>Restrict</deleteConstraint>
+    </fields>
+    <fields>
+        <fullName>Reference__c</fullName>
+        <label>Reference</label>
+        <description>One for each case. Salesforce refuses a second draft with the same one.</description>
+        <type>Text</type>
+        <length>40</length>
+        <externalId>true</externalId>
+        <unique>true</unique>
+        <caseSensitive>false</caseSensitive>
+        <required>true</required>
+    </fields>
+    <fields>
+        <fullName>Status__c</fullName>
+        <label>Status</label>
+        <type>Picklist</type>
+        <required>true</required>
+        <valueSet>
+            <restricted>true</restricted>
+            <valueSetDefinition>
+                <sorted>false</sorted>
+                <value><fullName>Waiting</fullName><default>true</default><label>Waiting</label></value>
+                <value><fullName>Approved</fullName><default>false</default><label>Approved</label></value>
+                <value><fullName>Rejected</fullName><default>false</default><label>Rejected</label></value>
+                <value><fullName>Sent</fullName><default>false</default><label>Sent</label></value>
+                <value><fullName>Out of date</fullName><default>false</default><label>Out of date</label></value>
+            </valueSetDefinition>
+        </valueSet>
+    </fields>
+    <fields>
+        <fullName>Message__c</fullName>
+        <label>The customer wrote</label>
+        <type>LongTextArea</type>
+        <length>32000</length>
+        <visibleLines>6</visibleLines>
+    </fields>
+    <fields>
+        <fullName>Reply__c</fullName>
+        <label>Reply</label>
+        <inlineHelpText>This is what the customer gets. Change it if you need to.</inlineHelpText>
+        <type>LongTextArea</type>
+        <length>3900</length>
+        <visibleLines>20</visibleLines>
+    </fields>
+    <fields>
+        <fullName>First_Version__c</fullName>
+        <label>Reply as the agent wrote it</label>
+        <type>LongTextArea</type>
+        <length>3900</length>
+        <visibleLines>3</visibleLines>
+    </fields>
+    <fields>
+        <fullName>Reason__c</fullName>
+        <label>Why there is no draft</label>
+        <type>Text</type>
+        <length>255</length>
+    </fields>
+    <fields>
+        <fullName>Sources__c</fullName>
+        <label>Articles that were read</label>
+        <type>Html</type>
+        <length>32000</length>
+        <visibleLines>10</visibleLines>
+    </fields>
+    <fields>
+        <fullName>Searches__c</fullName>
+        <label>Searched for</label>
+        <type>TextArea</type>
+    </fields>
+    <fields>
+        <fullName>Model__c</fullName>
+        <label>Model</label>
+        <type>Text</type>
+        <length>80</length>
+    </fields>
+    <fields>
+        <fullName>Tokens__c</fullName>
+        <label>Tokens</label>
+        <type>Number</type>
+        <precision>9</precision>
+        <scale>0</scale>
+    </fields>
+    <fields>
+        <fullName>Seconds__c</fullName>
+        <label>Seconds of work</label>
+        <type>Number</type>
+        <precision>8</precision>
+        <scale>1</scale>
+    </fields>
+    <fields>
+        <fullName>Sent_At__c</fullName>
+        <label>Sent</label>
+        <type>DateTime</type>
+    </fields>
+    <listViews>
+        <fullName>Waiting_for_you</fullName>
+        <label>Waiting for you</label>
+        <filterScope>Everything</filterScope>
+        <columns>NAME</columns>
+        <columns>Case__c</columns>
+        <columns>Status__c</columns>
+        <columns>Reason__c</columns>
+        <columns>CREATED_DATE</columns>
+        <filters><field>Status__c</field><operation>equals</operation><value>Waiting</value></filters>
+    </listViews>
+    <listViews>
+        <fullName>All</fullName>
+        <label>All</label>
+        <filterScope>Everything</filterScope>
+        <columns>NAME</columns>
+        <columns>Case__c</columns>
+        <columns>Status__c</columns>
+        <columns>Sent_At__c</columns>
+        <columns>LAST_UPDATE</columns>
+        <columns>UPDATEDBY_USER</columns>
+    </listViews>
+    <validationRules>
+        <fullName>Only_a_person_decides</fullName>
+        <active>true</active>
+        <errorConditionFormula>AND($Permission.DocMind_agent, NOT(ISPICKVAL(Status__c, "Waiting")))</errorConditionFormula>
+        <errorMessage>The agent can only leave drafts that wait for a person.</errorMessage>
+    </validationRules>
+    <validationRules>
+        <fullName>Nothing_empty_is_sent</fullName>
+        <active>true</active>
+        <errorConditionFormula>AND(ISPICKVAL(Status__c, "Approved"), ISBLANK(Reply__c))</errorConditionFormula>
+        <errorDisplayField>Reply__c</errorDisplayField>
+        <errorMessage>Write a reply before you approve it.</errorMessage>
+    </validationRules>
+    <validationRules>
+        <fullName>A_reply_is_sent_once</fullName>
+        <active>true</active>
+        <errorConditionFormula>AND(NOT(ISNEW()), ISPICKVAL(PRIORVALUE(Status__c), "Sent"))</errorConditionFormula>
+        <errorMessage>This reply was sent already. Write to the customer on the case.</errorMessage>
+    </validationRules>
+</CustomObject>

@@ -23,7 +23,7 @@ Environment overrides (all optional):
                             with commas: the first one that answers is used
   DOCMIND_GATEWAY_TOKEN     bearer token sent to the gateway (optional)
   DOCMIND_JUDGE_MODEL       RAGAS judge model id on Groq (required for evaluation)
-  DOCMIND_REASONING_EFFORT  low | medium | high, only for reasoning models (generator)
+  DOCMIND_REASONING_EFFORT  low | medium | high, only for reasoning models (generator). Some take none
   DOCMIND_JUDGE_REASONING_EFFORT  same, for the judge
   DOCMIND_MAX_TOKENS        completion budget per call (default 2048; reasoning models need room)
 """

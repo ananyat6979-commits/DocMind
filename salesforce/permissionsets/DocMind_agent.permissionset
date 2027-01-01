@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<PermissionSet xmlns="http://soap.sforce.com/2006/04/metadata">
+    <customPermissions><enabled>true</enabled><name>DocMind_agent</name></customPermissions>
+    <description>The account of the agent. It can read cases and add drafts. It can't change, delete or send anything.</description>
+    <fieldPermissions><editable>true</editable><field>Reply_Draft__c.Message__c</field><readable>true</readable></fieldPermissions>
+    <fieldPermissions><editable>true</editable><field>Reply_Draft__c.Reply__c</field><readable>true</readable></fieldPermissions>
+    <fieldPermissions><editable>true</editable><field>Reply_Draft__c.First_Version__c</field><readable>true</readable></fieldPermissions>
+    <fieldPermissions><editable>true</editable><field>Reply_Draft__c.Reason__c</field><readable>true</readable></fieldPermissions>
+    <fieldPermissions><editable>true</editable><field>Reply_Draft__c.Sources__c</field><readable>true</readable></fieldPermissions>
+    <fieldPermissions><editable>true</editable><field>Reply_Draft__c.Searches__c</field><readable>true</readable></fieldPermissions>
+    <fieldPermissions><editable>true</editable><field>Reply_Draft__c.Model__c</field><readable>true</readable></fieldPermissions>
+    <fieldPermissions><editable>true</editable><field>Reply_Draft__c.Tokens__c</field><readable>true</readable></fieldPermissions>
+    <fieldPermissions><editable>true</editable><field>Reply_Draft__c.Seconds__c</field><readable>true</readable></fieldPermissions>
+    <fieldPermissions><editable>false</editable><field>Reply_Draft__c.Sent_At__c</field><readable>true</readable></fieldPermissions>
+    <label>DocMind agent</label>
+    <objectPermissions><allowCreate>false</allowCreate><allowDelete>false</allowDelete><allowEdit>false</allowEdit><allowRead>true</allowRead><modifyAllRecords>false</modifyAllRecords><object>Case</object><viewAllRecords>false</viewAllRecords></objectPermissions>
+    <objectPermissions><allowCreate>true</allowCreate><allowDelete>false</allowDelete><allowEdit>false</allowEdit><allowRead>true</allowRead><modifyAllRecords>false</modifyAllRecords><object>Reply_Draft__c</object><viewAllRecords>false</viewAllRecords></objectPermissions>
+    <userPermissions><enabled>true</enabled><name>ApiEnabled</name></userPermissions>
+</PermissionSet>

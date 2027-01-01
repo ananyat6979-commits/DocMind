@@ -85,6 +85,10 @@ class GatewayLLM(BaseLLM):
                    "max_tokens": kwargs.get("max_tokens", CONFIG.llm.max_tokens)}
         if stop:
             request["stop"] = stop
+        if kwargs.get("response_format"):
+            request["response_format"] = kwargs["response_format"]
+        if CONFIG.llm.reasoning_effort:
+            request["reasoning_effort"] = CONFIG.llm.reasoning_effort
         failure = GatewayLost("No inference gateway is answering")
         for url in _urls():
             if _gateway(url).lost:
