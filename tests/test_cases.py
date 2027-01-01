@@ -288,7 +288,8 @@ def test_setup_prepares_an_account():
 
     salesforce = Salesforce("x.my.salesforce.com", "id", "secret", httpx.Client(transport=httpx.MockTransport(answer)))
     setup.install(salesforce)
-    assert setup.people(salesforce) == "agent.00dorg@docmind.example"
+    username = setup.people(salesforce)
+    assert username == created[1][1]["Username"] and username.endswith("@docmind.example")
     assert setup.add_cases(salesforce, ["Old", "How do I block time?"]) == 1 and setup.test(salesforce) == "4 tests passed inside Salesforce"
     assert [kind for kind, _ in created] == ["PermissionSetAssignment", "User", "PermissionSetAssignment", "Case"]
     assert created[1][1]["Email"] == "me@example.com" and created[2][1]["AssigneeId"] == "new-2"

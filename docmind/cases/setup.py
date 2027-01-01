@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import io
 import json
+import secrets
 import time
 import zipfile
 from pathlib import Path
@@ -69,7 +70,7 @@ def people(salesforce: Salesforce) -> str:
     if found:
         agent, username = found[0]["Id"], found[0]["Username"]
     else:
-        username = f"agent.{salesforce.organization.lower()}@docmind.example"
+        username = f"agent.{secrets.token_hex(6)}@docmind.example"  # No two people in any Salesforce share a username.
         profile = _first(salesforce, "SELECT Id FROM Profile WHERE Name = 'Minimum Access - Salesforce'")["Id"]
         agent = salesforce.create("User", {
             "FirstName": AGENT.split()[0], "LastName": AGENT.split()[1], "Alias": "docmind", "Username": username,
