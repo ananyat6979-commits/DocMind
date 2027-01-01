@@ -82,11 +82,11 @@ class Without:
 async def write(retriever: Any, llm: Any, message: str, pieces: int) -> dict[str, Any]:
     """The usual assistant: one search, and the model writes the reply."""
     from docmind.cases.agent import EXACT, find, view
-    from docmind.llm.execution import CompletionSession
+    from docmind.llm.execution import CompletionSession, cpu_work
 
     started = time.monotonic()
     session = CompletionSession(llm, started + 600)
-    shelf = find(retriever, message, pieces)
+    shelf = await cpu_work(find, retriever, message, pieces)  # In a thread, or the other workers' requests time out.
     text = (await session.complete([{"role": "system", "content": WRITE}, {"role": "user", "content": view(message, shelf)}],
                                    max_tokens=700, **EXACT)).strip()
     handed = re.match(r"\W*hand\s*over", text, re.I) is not None
