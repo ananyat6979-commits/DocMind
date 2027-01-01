@@ -17,7 +17,7 @@ pytest.importorskip("langgraph")
 
 from docmind.cases import agent, setup  # noqa: E402
 from docmind.cases.__main__ import check, draft_all, report  # noqa: E402
-from docmind.cases.agent import DOUBT, GREETING, NOT_READ, NOTHING, REPLY_BYTES, CaseAgent, Passage, compose  # noqa: E402
+from docmind.cases.agent import GREETING, NOT_READ, NOTHING, REPLY_BYTES, CaseAgent, Passage, compose  # noqa: E402
 from docmind.cases.articles import blocks, from_html, load, pieces, sections  # noqa: E402
 from docmind.cases.salesforce import DRAFT, Salesforce, SalesforceError, host  # noqa: E402
 from docmind.cases.stand_in import RIGHTS, StandIn  # noqa: E402
@@ -100,11 +100,11 @@ def test_it_searches_again_and_then_gives_up(library):
     assert len(same.searches) == 1
 
 
-def test_the_second_look_marks_doubtful_drafts(library):
+def test_the_second_look_notes_its_doubts(library):
     draft, model = drafted(library, {"passages": [1]}, "No, it is about something else.", "")
-    assert draft.reply and draft.reason == DOUBT and len(model.asked) == 3
+    assert draft.reply and draft.doubtful and not draft.reason and len(model.asked) == 3
     sure, model = drafted(library, {"passages": [1]}, second_look=False)
-    assert sure.reply and not sure.reason and len(model.asked) == 1
+    assert sure.reply and not sure.doubtful and len(model.asked) == 1
 
 
 def test_a_doubtful_draft_gets_another_search(library):
@@ -112,12 +112,12 @@ def test_a_doubtful_draft_gets_another_search(library):
     def second(*answers):
         draft, _ = drafted(library, {"passages": [1]}, "No", "refund money back", *answers, message="How do I block time in my calendar?", pieces=1)
         assert draft.searches[1] == "refund money back"
-        return [p.title for p in draft.passages], draft.reason
+        return [p.title for p in draft.passages], draft.doubtful
 
     first, other = (article["title"] for article in ARTICLES)
-    assert second({"passages": [3]}, "Yes") == ([other], "")
+    assert second({"passages": [3]}, "Yes") == ([other], False)
     for nothing_better in ({"passages": []}, "not JSON"):
-        assert second(nothing_better) == ([first], DOUBT)
+        assert second(nothing_better) == ([first], True)
 
 
 @pytest.mark.parametrize("answer", ["not JSON", "{\"passages\": \"all\"}", "{}", json.dumps({"passages": [99, 0, -1]})])

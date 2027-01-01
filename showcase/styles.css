@@ -70,7 +70,7 @@ fieldset input:focus-visible+span{outline:3px solid var(--marker);outline-offset
 .c.solved{background:var(--fill)}
 .c.missed{background:linear-gradient(135deg,var(--fill) 50%,transparent 50%)}
 .c.none{border:2px dotted var(--line)}
-.c.doubtful{position:relative}.c.doubtful::after{content:"";position:absolute;inset:28%;background:var(--paper);border:1px solid var(--fill)}
+
 .c.invented{border-color:var(--marker)}.c.invented.solved{background:var(--marker)}.c.invented.missed{background:linear-gradient(135deg,var(--marker) 50%,transparent 50%)}
 .desk{display:grid;grid-template-columns:repeat(20,minmax(0,34px));gap:4px}
 .c.off{opacity:.13}

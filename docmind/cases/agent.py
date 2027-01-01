@@ -64,7 +64,11 @@ class Passage:
 
 @dataclass(frozen=True)
 class Draft:
-    """`reply` is None when no article helps. `reason` then says so, or it says what to look at closely."""
+    """`reply` is None when no article helps, and `reason` then says so.
+
+    `doubtful` is for measuring. In the final test, drafts that the second look had doubted were not
+    clearly worse than the others, so the person is not told. See reports/releases/r17.
+    """
     reply: str | None
     reason: str
     passages: list[Passage]
@@ -72,6 +76,7 @@ class Draft:
     read: list[Passage]
     wants: str = ""
     usage: dict[str, Any] = field(default_factory=dict)
+    doubtful: bool = False
 
 
 class Work(TypedDict, total=False):
@@ -206,6 +211,7 @@ class CaseAgent:
                 if watch:
                     watch(step, work)
         chosen = [work["shelf"][n - 1] for n in work["chosen"]]
-        return Draft(compose(chosen) if chosen else None, work["reason"], chosen, work["searches"], work["shelf"], work.get("wants", ""),
-                     {**session.usage(), "calls": session.calls, "seconds": round(time.monotonic() - started, 1)})
+        return Draft(compose(chosen) if chosen else None, "" if chosen else work["reason"], chosen, work["searches"], work["shelf"], work.get("wants", ""),
+                     {**session.usage(), "calls": session.calls, "seconds": round(time.monotonic() - started, 1)},
+                     bool(chosen and work["reason"]))
 

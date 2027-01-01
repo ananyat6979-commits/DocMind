@@ -24,12 +24,12 @@ function way() {
 }
 
 function matches(item, draft, wanted, query) {
-  const fits = { all: true, doubtful: Boolean(draft.doubtful), invented: Boolean(draft.invented) }[wanted] ?? state(draft) === wanted;
+  const fits = { all: true, invented: Boolean(draft.invented) }[wanted] ?? state(draft) === wanted;
   return fits && (!query || item.message.toLowerCase().includes(query));
 }
 
 function describe(draft) {
-  return LABELS[state(draft)] + (draft.doubtful ? ", marked as doubtful" : "") + (draft.invented ? ", holds something invented" : "");
+  return LABELS[state(draft)] + (draft.invented ? ", holds something invented" : "");
 }
 
 function render() {
@@ -41,7 +41,7 @@ function render() {
   if (first >= 0 && !shown[selected]) selected = first;
   const totals = {};
   drafts.forEach((draft, i) => {
-    const kind = state(draft) + (draft.doubtful ? " doubtful" : "") + (draft.invented ? " invented" : "");
+    const kind = state(draft) + (draft.invented ? " invented" : "");
     totals[kind] = { count: (totals[kind]?.count || 0) + 1, label: describe(draft) };
     cells[i].className = "c " + kind + (shown[i] ? "" : " off");
     cells[i].setAttribute("aria-pressed", String(i === selected && shown[i]));
@@ -105,9 +105,9 @@ async function init() {
       cell.addEventListener("click", () => { selected = i; render(); });
       cells.push(cell);
     });
-    const rate = (name) => Math.round(100 * data.cases.filter((item) => state(item[name]) === "solved").length / data.cases.length);
-    $("lead").textContent = `These are real questions to the support desk of Wix. ${data.model} read them, searched 6,221 help articles and left a draft for a person to approve. `
-      + `When it may only copy from the articles, ${rate("picks")}% of the drafts solve the problem. When it writes freely, it is ${rate("writes")}%.`;
+    const solved = (name) => data.cases.filter((item) => state(item[name]) === "solved").length;
+    $("lead").textContent = `These are real questions to the support desk of Wix. The model ${data.model} read them, searched 6,221 help articles and left a draft for a person to approve. `
+      + `When it may only copy from the articles, ${solved("picks")} drafts solve the problem. When it writes freely, ${solved("writes")} do, but then 30 of 100 orders that I had hidden in the messages got into its replies.`;
     for (const id of ["way", "state", "search"]) $(id).addEventListener("input", render);
     render();
   } catch (error) {

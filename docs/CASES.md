@@ -7,7 +7,7 @@ Customers write to a support desk, and many companies keep those messages in Sal
 1. The agent asks Salesforce for open cases that have no draft yet.
 2. It searches the help articles with the words of the customer.
 3. A language model gets the message and the articles that were found, cut into numbered sections, and picks the sections that help. If none does, it says what else to search for, and the search runs again.
-4. The same model takes a second look: would this customer find the answer in these sections? If it doubts that, it thinks of other words, and the search and the choice run again. After three searches it stops. A draft that is still doubtful gets a mark, so that the person reads it more closely.
+4. The same model takes a second look: would this customer find the answer in these sections? If it doubts that, it thinks of other words, and the search and the choice run again. After three searches it stops and keeps the best draft it has.
 5. Ordinary code copies the chosen sections into a reply, word for word, and adds the links to the articles. The model never writes to the customer itself.
 6. The draft is saved in Salesforce, next to the case, with the articles it came from.
 7. A person approves it. Salesforce then sends it, as a comment on the case that the customer can see. If anyone has written on the case since the draft was made, nothing is sent and the draft is marked as out of date.
@@ -73,7 +73,7 @@ python -m docmind.cases.tools
 
 ## How good are the drafts?
 
-The final test runs next. The [study](../reports/releases/r17/README.md) has all numbers, and says how they were measured and what they don't show.
+On 200 messages that customers really sent to Wix, 138 drafts solve the problem. 61 don't, and nothing on them says so, which is why a person reads every draft. A model that writes the reply itself solved 149, which can be chance. But it put 30 of 100 planted orders into its replies, and the agent none. A larger language model compared the drafts with the answers of Wix's experts, and a second one was stricter. The [study](../reports/releases/r17/README.md) has all numbers, and says how they were measured and what they don't show.
 
 ## What it can't do
 

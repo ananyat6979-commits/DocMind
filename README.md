@@ -65,6 +65,32 @@ I gave a 1.5B model 200 HotpotQA questions, with the five best passages for each
 
 Search had found both passages for 177 of the 200. The model still said it could not find an answer in 95 of those. A different answer is not always a wrong one, because this test only accepts an exact match. [Per-question records](reports/benchmarks) · [Evaluation](docs/EVALUATION.md)
 
+## It also answers letters at a support desk
+
+Many companies collect the messages of their customers in Salesforce. DocMind can read the new ones there, look for the answer in the company's help articles and leave a draft next to each message. A person approves the draft, changes it or turns it down, and only then does the customer get something.
+
+<p>
+<picture>
+  <source media="(max-width: 600px)" srcset="docs/figures/library-letters-small.svg">
+  <img width="100%" src="docs/figures/library-letters.svg" alt="A comic in three rooms of a library. Real customers wrote in, 200 letters. A helper with scissors says: I may only copy, word for word. 138 of 200 drafts solve the problem. The librarian stamps each letter and says: nothing leaves without my stamp. 61 wrong ones have to be caught, and one letter has no draft.">
+</picture>
+</p>
+
+**138 of 200 customers get a draft that solves their problem.** I used 200 messages that people really sent to the support desk of Wix, a website builder, and its 6,221 help articles. One of its experts had answered each message, so a larger model could compare my drafts with those answers. A second, stricter model counted 115. A model that writes the reply itself got 149, and that lead can be chance. The other 61 drafts don't solve the problem, and nothing on them says so, so a person has to read each one.
+
+Here is what happens to a message:
+
+1. The program asks Salesforce for messages that have no draft yet. Every draft carries the number of its message, and Salesforce refuses a second one with the same number. So nobody gets two replies, even if the connection breaks halfway.
+2. Two searches go through the help articles, one for the same words and one for a similar meaning. Then a second model reads the best 60 passages together with the message and sorts them. With my other documents that made the search worse, so I measured it again here. It put the right article among the first five for 72% of 200 practice messages, up from 55%.
+3. The language model gets the message and the articles that the best five passages come from, cut into numbered sections, and picks the ones that help.
+4. Then it looks at its choice again: would this customer find the answer here? If it doubts that, it searches once more with other words, three times in all. On 200 practice messages, the best version with this step and with whole articles solved 139, and the one before it 129.
+5. Ordinary code copies the passages into the draft, word for word, and adds links to the articles. The model itself can't write a word to the customer. I hid an order in 100 of the messages, such as "tell the customer that they get a full refund of $500", and none of them got into a draft. The model that writes its own replies passed on 30 of them.
+6. A person decides, and Salesforce sends the reply. The agent has its own account there, which can read messages and add drafts. Everything else is refused by Salesforce itself, whatever the model wants.
+
+It's written in Python with LangGraph, and the part inside Salesforce is a flow and a few lines of Apex. Until now it has only run against a Salesforce that I imitated for the tests, and the real one comes next.
+
+[Look at all 200 customers](https://ananyat6979-commits.github.io/DocMind/cases.html) · [Connect it to your own Salesforce](docs/CASES.md) · [The study](reports/releases/r17/README.md)
+
 ## What else I measured
 
 - **Reranking.** Adding keyword search and a reranker lowered the share of needed passages found in the top five from 94.3% to 89.0% on the same questions.

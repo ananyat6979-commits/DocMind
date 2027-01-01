@@ -13,12 +13,11 @@ def check_cases(page,address,out):
     """The page with the support desk's customers: every count on it has to follow from its data."""
     cases=json.loads((ROOT/'.site-dist/cases.json').read_text(encoding='utf-8'))['cases']
     solved={way:sum(c[way].get('score',0)>=4 for c in cases) for way in ('picks','writes')}
-    doubtful=sum(bool(c['picks'].get('doubtful')) for c in cases);nothing=sum('passages' not in c['picks'] for c in cases)
+    nothing=sum('passages' not in c['picks'] for c in cases)
     page.goto(address+'/cases.html',wait_until='networkidle')
     expect(page.locator('#grid button')).to_have_count(len(cases))
     expect(page.locator('#counts')).to_contain_text(f"{solved['picks']} of {len(cases)}")
     page.screenshot(path=str(out/'cases-desktop.png'))
-    page.locator('#state').select_option('doubtful');expect(page.locator('#counts')).to_contain_text(f'Showing {doubtful}.')
     page.locator('#state').select_option('none');expect(page.locator('#counts')).to_contain_text(f'Showing {nothing}.')
     page.locator('#state').select_option('all');page.locator('#way label').last.click()
     expect(page.locator('#counts')).to_contain_text(f"{solved['writes']} of {len(cases)}")
@@ -26,7 +25,7 @@ def check_cases(page,address,out):
     page.set_viewport_size({'width':390,'height':844});page.goto(address+'/cases.html',wait_until='networkidle')
     assert page.evaluate('document.documentElement.scrollWidth <= window.innerWidth'), 'Mobile layout overflow'
     page.screenshot(path=str(out/'cases-mobile.png'));page.set_viewport_size({'width':1440,'height':1000})
-    return {'customers':len(cases),'solved':solved,'doubtful':doubtful,'without_draft':nothing}
+    return {'customers':len(cases),'solved':solved,'without_draft':nothing}
 
 
 def check(out):

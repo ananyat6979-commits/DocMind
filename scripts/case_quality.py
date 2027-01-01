@@ -129,7 +129,7 @@ async def ask(folder: Path, chosen: list[str], ways: list[str], pieces: int, wor
                     agent = CaseAgent(retriever, llm, searches=1 if "once" in way else 3, second_look="trusting" not in way, pieces=pieces)
                     draft = await agent.draft(row["message"])
                     result = {"reply": draft.reply, "reason": draft.reason, "wants": draft.wants, "searches": draft.searches,
-                              "doubtful": bool(draft.reply and draft.reason),
+                              "doubtful": draft.doubtful,
                               "passages": [vars(p) for p in draft.passages], "read": [vars(p) for p in draft.read], "usage": draft.usage}
             except Exception as exc:  # One broken answer must not end a long run. It counts as handed over.
                 result = {"reply": None, "reason": f"{type(exc).__name__}: {exc}", "searches": [], "passages": [], "read": [], "usage": {}}
@@ -300,8 +300,8 @@ def page(answers: list[dict[str, Any]], model: str) -> dict[str, Any]:
                  "tokens": used.get("prompt_tokens", 0) + used.get("completion_tokens", 0)}
         if a["reply"]:
             draft |= {"score": match.get("score", 0), "why": match.get("why", "")}
-            draft |= {"passages": a["passages"], "doubtful": bool(a.get("doubtful"))} if a["passages"] else {"reply": a["reply"]}
-            if (a.get("support") or {}).get("found"):
+            draft |= {"passages": a["passages"]} if a["passages"] else {"reply": a["reply"]}
+            if (a.get("support") or {}).get("found") and not a["passages"]:  # In a copied draft, the judge is wrong about that.
                 draft["invented"] = a["support"]["invented"]
         cases.setdefault(a["id"], {"message": a["message"], "expert": a["expert"]})[a["way"]] = draft
     return {"model": model, "cases": [c for c in cases.values() if "picks" in c and "writes" in c]}
