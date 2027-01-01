@@ -49,6 +49,7 @@ section{padding-top:clamp(64px,9vw,128px);scroll-margin-top:-40px}
 fieldset{border:0;margin:0;padding:0;display:flex}legend,.field{font-size:15px;font-weight:600}
 fieldset label{cursor:pointer}fieldset input{position:absolute;opacity:0}
 fieldset span{display:grid;place-items:center;height:46px;padding:0 16px;border:2px solid var(--ink);font-size:16px}
+#way span{height:100%;min-height:46px;padding-block:6px;line-height:1.25;text-align:center}
 fieldset label+label span{border-left:0}
 fieldset input:checked+span{background:var(--ink);color:var(--paper)}
 fieldset input:focus-visible+span{outline:3px solid var(--marker);outline-offset:3px}
@@ -66,6 +67,12 @@ fieldset input:focus-visible+span{outline:3px solid var(--marker);outline-offset
 .c.held{background:linear-gradient(135deg,var(--fill) 50%,transparent 50%)}
 .c.format{border-color:var(--line);background:linear-gradient(45deg,transparent 46%,var(--ink) 46% 54%,transparent 54%),linear-gradient(-45deg,transparent 46%,var(--ink) 46% 54%,transparent 54%)}
 .c.unserved{border:2px dotted var(--line)}
+.c.solved{background:var(--fill)}
+.c.missed{background:linear-gradient(135deg,var(--fill) 50%,transparent 50%)}
+.c.none{border:2px dotted var(--line)}
+.c.doubtful{position:relative}.c.doubtful::after{content:"";position:absolute;inset:28%;background:var(--paper);border:1px solid var(--fill)}
+.c.invented{border-color:var(--marker)}.c.invented.solved{background:var(--marker)}.c.invented.missed{background:linear-gradient(135deg,var(--marker) 50%,transparent 50%)}
+.desk{display:grid;grid-template-columns:repeat(20,minmax(0,34px));gap:4px}
 .c.off{opacity:.13}
 .c[aria-pressed=true]{outline:3px solid var(--ink);outline-offset:2px}
 .key{list-style:none;padding:0;display:flex;flex-wrap:wrap;gap:8px 22px;margin-top:22px;font-size:15px}
@@ -105,6 +112,7 @@ footer{display:flex;flex-wrap:wrap;gap:8px 32px;justify-content:space-between;bo
   .trace .src::before{content:"In the document"}.trace .out::before{content:"In the answer"}.trace .out{border-top:0;padding-top:0}
   .after{font-size:17px}
   .g{grid-template-columns:repeat(12,minmax(0,1fr));gap:3px}.g .f{grid-column:1/-1;margin-top:8px}.g .f:empty{display:none}.g .d{font-size:13px}
+  .desk{grid-template-columns:repeat(14,minmax(0,1fr));gap:3px}
   .field{flex:1 1 140px}fieldset{flex:1 0 100%}fieldset label{flex:1}.open-items{columns:1}
 }
 @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}*{transition:none!important}}

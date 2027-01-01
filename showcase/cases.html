@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="description" content="200 real questions to a support desk, the draft that DocMind left for each one, and the answer of an expert next to it.">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; script-src 'self'; style-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
+<meta name="color-scheme" content="light dark">
+<title>200 customers, 200 drafts</title>
+<link rel="stylesheet" href="styles.css">
+<script src="cases.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to the cases</a>
+<header>
+  <a class="brand" href="./">DocMind</a>
+  <nav aria-label="Main navigation"><a href="./">Test record</a><a href="https://github.com/ananyat6979-commits/DocMind/blob/main/docs/CASES.md">How it works</a><a href="https://github.com/ananyat6979-commits/DocMind/blob/main/reports/releases/r17/README.md">The study</a><a href="https://github.com/ananyat6979-commits/DocMind">Code on GitHub</a></nav>
+</header>
+<main id="main">
+<section class="case" aria-labelledby="title">
+  <div class="open">
+    <h1 id="title">200 customers, 200 drafts</h1>
+    <p id="lead"></p>
+  </div>
+  <div class="controls">
+    <fieldset id="way"><legend>Who words the draft</legend><label><input type="radio" name="way" value="picks" checked><span>Copied from the articles</span></label><label><input type="radio" name="way" value="writes"><span>Written by the model</span></label></fieldset>
+    <label class="field">Outcome<select id="state"><option value="all">All outcomes</option><option value="solved">Solves it</option><option value="missed">Does not solve it</option><option value="doubtful">Marked as doubtful</option><option value="none">No draft</option><option value="invented">Holds something invented</option></select></label>
+    <label class="field">Search<input id="search" type="search" placeholder="Words in the question"></label>
+  </div>
+  <p id="counts" aria-live="polite">Loading the cases.</p>
+  <div class="explorer">
+    <div><div id="grid" class="desk"></div><ul id="key" class="key"></ul></div>
+    <article id="detail" aria-live="polite"></article>
+  </div>
+  <p class="fine">Each square is one customer. A larger model compared every draft with the expert's answer and said whether it solves the customer's problem. <a href="https://github.com/ananyat6979-commits/DocMind/blob/main/reports/releases/r17/README.md#the-judge">How far its verdicts can be trusted</a>. Questions, answers and articles come from <a href="https://huggingface.co/datasets/Wix/WixQA">WixQA</a> by Wix, under the MIT licence. Nothing on this page calls a model.</p>
+  <noscript><p>The case browser needs JavaScript. The same records are in the <a href="https://github.com/ananyat6979-commits/DocMind/tree/main/reports/releases/r17">public record files</a>.</p></noscript>
+</section>
+</main>
+<footer><p>This page shows recorded runs. It is not a running service.</p><a href="https://github.com/ananyat6979-commits/DocMind">Source and licence</a></footer>
+</body>
+</html>

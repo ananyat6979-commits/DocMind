@@ -5,10 +5,13 @@ request: an expired session, a limit, a lost connection before or after a record
 """
 from __future__ import annotations
 
+import copy
 import json
 import re
+import xml.etree.ElementTree as ET
 from collections.abc import Callable, Iterator
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 from typing import Any
 from urllib.parse import parse_qs
 
@@ -17,6 +20,10 @@ import httpx
 from docmind.cases.salesforce import API, DRAFT, Salesforce
 
 Record = dict[str, Any]
+_XML = {"m": "http://soap.sforce.com/2006/04/metadata"}
+# The fields that a draft really has, and how long their texts may be.
+FIELDS = {field.findtext("m:fullName", "", _XML): int(field.findtext("m:length", "255", _XML)) for field in
+          ET.parse(Path(__file__).resolve().parents[2] / "salesforce" / "objects" / f"{DRAFT}.object").findall("m:fields", _XML)}
 # What each account may do. The same as in salesforce/permissionsets.
 RIGHTS = {"agent": {("Case", "read"), (DRAFT, "read"), (DRAFT, "create"), ("CaseComment", "create")},
           "person": {("Case", "read"), ("Case", "create"), ("Case", "edit"), (DRAFT, "read"), (DRAFT, "edit"),
@@ -80,12 +87,36 @@ class StandIn:
             return 200, self._query(request.url.params["q"], role)
         if rest.startswith("query/"):
             return 200, self._pages[int(rest.removeprefix("query/"))]
+        values = json.loads(request.content) if request.content else {}
+        if rest == "composite":
+            return 200, {"compositeResponse": self._all_or_nothing(values["compositeRequest"], role)}
+        return self._change(request.method, rest, values, role)
+
+    def _all_or_nothing(self, steps: list[Any], role: str) -> list[Record]:
+        before, answers = copy.deepcopy(self.records), []
+        for step in steps:
+            try:
+                status, body = self._change(step["method"], step["url"].removeprefix(f"/services/data/{API}/"), step.get("body", {}), role)
+            except Refused as exc:
+                status, body = exc.status, [{"errorCode": exc.code, "message": str(exc)}]
+            answers.append({"httpStatusCode": status, "body": body})
+        if all(answer["httpStatusCode"] < 400 for answer in answers):
+            return answers
+        self.records = before
+        halted = {"httpStatusCode": 400, "body": [{"errorCode": "PROCESSING_HALTED", "message": "The transaction was rolled back."}]}
+        return [answer if answer["httpStatusCode"] >= 400 else halted for answer in answers]
+
+    def _change(self, method: str, rest: str, values: Record, role: str) -> tuple[int, Any]:
         _, kind, *name = rest.split("/")
-        action = {"POST": "create", "PATCH": "edit", "DELETE": "delete", "GET": "read"}[request.method]
+        action = {"POST": "create", "PATCH": "edit", "DELETE": "delete", "GET": "read"}[method]
         if (kind, action) not in RIGHTS[role]:
             raise Refused(403, "INSUFFICIENT_ACCESS_OR_READONLY", f"{role} can't {action} {kind}")
-        values = json.loads(request.content) if request.content else {}
-        if request.method == "POST":
+        for field, value in values.items() if kind == DRAFT else ():
+            if field not in FIELDS:
+                raise Refused(400, "INVALID_FIELD", f"No such column '{field}' on sobject of type {DRAFT}")
+            if isinstance(value, str) and len(value) > FIELDS[field]:
+                raise Refused(400, "STRING_TOO_LONG", f"{field}: data value too large")
+        if method == "POST":
             return 201, {"id": self._save(kind, self._ruled(kind, None, values, role)), "success": True}
         record = self.records[kind][name[0]]
         new = self._ruled(kind, record, {**record, **values}, role)

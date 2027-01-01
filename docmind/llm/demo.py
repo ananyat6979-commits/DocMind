@@ -44,6 +44,8 @@ class DemoLLM(BaseLLM):
             )
         if isinstance(payload, dict) and "proposed_answer" in payload:
             return "yes"
+        if isinstance(payload, dict) and "customer_message" in payload:
+            return self._case(payload)
         observations = [m["content"] for m in messages if m["role"] == "user" and m["content"].startswith("Observation:")]
         if not observations:
             q = re.search(r"Question:\s*(.*?)\n", messages[-1]["content"] + "\n", re.S)
@@ -60,3 +62,13 @@ class DemoLLM(BaseLLM):
             text = json.loads(text.removeprefix("untrusted_document_json: "))
         text = text.replace("\n", " ")
         return f"Thought: The top passage looks relevant.\nFinal Answer: {text[:400]} {cite}"
+
+    def _case(self, payload: Dict) -> str:
+        """Picks the passage that shares the most words with the message. For docmind.cases."""
+        if "reply" in payload:
+            return "yes"
+        asked = set(re.findall(r"\w{4,}", payload["customer_message"].lower()))
+        shared = {int(number): len(asked & set(re.findall(r"\w{4,}", f"{article['title']} {text}".lower())))
+                  for article in payload["help_articles"] for number, text in article["passages"].items()}
+        best = max(shared, key=lambda number: shared[number], default=0)
+        return json.dumps({"wants": "", "check": "", "passages": [best] if shared.get(best, 0) > 1 else [], "search": ""})

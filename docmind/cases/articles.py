@@ -12,11 +12,17 @@ from collections.abc import Iterable, Iterator
 from html.parser import HTMLParser
 from pathlib import Path
 
+from docmind.config import CONFIG
 from docmind.embeddings import embed_texts
 from docmind.models import Chunk
+from docmind.retrieval.hybrid import HybridRetriever
 from docmind.store import CorpusStore
 
 PIECE = 1200  # characters, like the other documents
+# What found the right article most often, see reports/releases/r17: 30 pieces that share words with the
+# question and 30 with a similar meaning, and then this model puts them in order.
+CANDIDATES = 30
+RANKER = ("Alibaba-NLP/gte-reranker-modernbert-base", "f7481e6055501a30fb19d090657df9ec1f79ab2c")
 _LINE = {"blockquote", "br", "div", "h1", "h2", "h3", "h4", "h5", "h6", "li", "ol", "p", "section", "table", "tr", "ul"}
 _HEADING = {"h1", "h2", "h3", "h4", "h5", "h6"}
 _ITEM = re.compile(r"\s*(?:\d+\.|-) ")
@@ -90,7 +96,7 @@ def blocks(text: str) -> list[str]:
     for line in (line.rstrip() for line in text.splitlines() if line.strip()):
         if line.startswith("## "):
             close()
-            waiting[:] = [line[3:]]
+            waiting[:] = [line]
         elif _ITEM.match(line) or (items and line[0].isspace()):
             items.append(line)
         elif line.endswith(":"):
@@ -102,6 +108,11 @@ def blocks(text: str) -> list[str]:
             waiting.clear()
     close()
     return found
+
+
+def sections(text: str) -> list[str]:
+    """Each heading with everything below it. This is what a customer needs to read in one go."""
+    return [part.removeprefix("## ").strip() for part in re.split(r"\n+(?=## )", text) if part.strip()]
 
 
 def _bounded(block: str, size: int) -> Iterator[str]:
@@ -162,3 +173,12 @@ def load(articles: Iterable[dict[str, str]], store: CorpusStore) -> int:
                            chunks, vectors[position:position + len(chunks)])
         position += len(chunks)
     return position
+
+
+def help_center(path: Path | None = None) -> HybridRetriever:
+    """The articles in this file, or in DocMind's own library, with the search that suits them."""
+    search = CONFIG.retriever
+    search.mode, search.top_k_dense, search.top_k_sparse = "hybrid_rerank", CANDIDATES, CANDIDATES
+    if search.reranker_model != "lexical":  # The stand-in for tests.
+        search.reranker_model, search.reranker_revision = RANKER
+    return HybridRetriever(CorpusStore(path))

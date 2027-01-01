@@ -14,7 +14,7 @@ from typing import Any, TypedDict, cast
 
 from langgraph.graph import END, START, StateGraph
 
-from docmind.cases.articles import blocks
+from docmind.cases.articles import sections
 from docmind.evidence import parse_payload, untrusted_json
 from docmind.llm.execution import CompletionSession, cpu_work
 from docmind.models import SearchResult
@@ -41,6 +41,8 @@ CHOICE = {"type": "json_schema", "json_schema": {"name": "choice", "strict": Tru
                    "passages": {"type": "array", "items": {"type": "integer"}, "maxItems": PASSAGES},
                    "search": {"type": "string"}}}}}
 
+NOTHING = "No help article answers this question."
+DOUBT = "These passages may answer a different question. Read this one closely."
 GREETING = "Hello,\n\nthank you for your message. Our help articles say:"
 CLOSING = "If this does not answer your question, please write back. A person will read it."
 
@@ -54,13 +56,12 @@ class Passage:
 
 @dataclass(frozen=True)
 class Draft:
-    """`reply` is None when a person has to answer. `reason` then says why."""
+    """`reply` is None when no article helps. `reason` then says so, or it says what to look at closely."""
     reply: str | None
     reason: str
     passages: list[Passage]
     searches: list[str]
     read: list[Passage]
-    withdrawn: list[Passage] = field(default_factory=list)
     wants: str = ""
     usage: dict[str, Any] = field(default_factory=dict)
 
@@ -71,17 +72,16 @@ class Work(TypedDict, total=False):
     shelf: list[Passage]
     wants: str
     chosen: list[int]
-    withdrawn: list[int]
     look_for: str
     reason: str
 
 
 def passages(results: list[SearchResult]) -> list[Passage]:
-    """The pieces that a search found, taken apart into paragraphs and lists. Each piece begins with its title."""
+    """The pieces that a search found, taken apart into sections. Each piece begins with the title of its article."""
     found = []
     for result in results:
         title, _, text = result.chunk.content.partition("\n\n")
-        found += [Passage(block, title, result.chunk.source) for block in blocks(text)]
+        found += [Passage(section, title, result.chunk.source) for section in sections(text)]
     return found
 
 
@@ -105,14 +105,14 @@ def compose(chosen: list[Passage]) -> str:
 
 class CaseAgent:
     def __init__(self, retriever: Any, llm: Any, seconds: float = 600, searches: int = SEARCHES,
-                 second_look: bool = True) -> None:
-        self.retriever, self.llm, self.seconds = retriever, llm, seconds
+                 second_look: bool = True, pieces: int = PIECES) -> None:
+        self.retriever, self.llm, self.seconds, self.pieces = retriever, llm, seconds, pieces
         self.searches, self.looks_twice = searches, second_look
 
     def graph(self, session: CompletionSession) -> Any:
         async def look_up(state: Work) -> Work:
             words = state.get("look_for") or state["message"]
-            found = passages(await cpu_work(self.retriever.search, words, top_k=PIECES))
+            found = passages(await cpu_work(self.retriever.search, words, top_k=self.pieces))
             known = set(state["shelf"])
             return {"searches": [*state["searches"], words],
                     "shelf": [*state["shelf"], *(p for p in dict.fromkeys(found) if p not in known)]}
@@ -128,7 +128,7 @@ class CaseAgent:
             except (ValueError, TypeError, KeyError):
                 return {"chosen": [], "look_for": "", "reason": "The model's reply could not be read."}
             return {"wants": wants, "chosen": chosen, "look_for": search,
-                    "reason": "" if chosen else "No help article answers this question."}
+                    "reason": "" if chosen else NOTHING}
 
         async def second_look(state: Work) -> Work:
             text = "\n\n".join(state["shelf"][n - 1].text for n in state["chosen"])
@@ -136,9 +136,7 @@ class CaseAgent:
                 [{"role": "system", "content": SECOND_LOOK},
                  {"role": "user", "content": untrusted_json({"customer_message": state["message"], "reply": text})}],
                 temperature=0, max_tokens=5)
-            if re.match(r"\W*no\b", said, re.I):
-                return {"chosen": [], "withdrawn": state["chosen"], "reason": "The passages that were found answer a different question."}
-            return {}
+            return {"reason": DOUBT} if re.match(r"\W*no\b", said, re.I) else {}
 
         def after_choice(state: Work) -> str:
             if state["chosen"]:
@@ -165,8 +163,7 @@ class CaseAgent:
                 work.update(cast(Work, change or {}))
                 if watch:
                     watch(step, work)
-        chosen, withdrawn = ([work["shelf"][n - 1] for n in numbers] for numbers in (work.get("chosen", []), work.get("withdrawn", [])))
-        return Draft(compose(chosen) if chosen else None, work.get("reason", ""), chosen, work["searches"], work["shelf"],
-                     withdrawn, work.get("wants", ""),
+        chosen = [work["shelf"][n - 1] for n in work["chosen"]]
+        return Draft(compose(chosen) if chosen else None, work["reason"], chosen, work["searches"], work["shelf"], work.get("wants", ""),
                      {**session.usage(), "calls": session.calls, "seconds": round(time.monotonic() - started, 1)})
 

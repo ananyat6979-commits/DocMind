@@ -1,0 +1,108 @@
+name: Draft replies in Salesforce
+# Started by hand, docs/CASES.md says how. The agent only leaves drafts: a customer gets a reply when a
+# person has approved it in Salesforce. The model runs on this machine, so no message goes anywhere else.
+on:
+  workflow_dispatch:
+    inputs:
+      step:
+        description: What to do
+        type: choice
+        options: ["1 prepare Salesforce", "2 draft replies", "3 count the results"]
+permissions:
+  contents: read
+concurrency:
+  group: cases
+env:
+  PYTHONUTF8: "1"
+jobs:
+  prepare:
+    if: ${{ !startsWith(inputs.step, '3') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with: {python-version: "3.11"}
+      - name: Install the locked packages
+        run: |
+          pip install --require-hashes -r locks/cpu-linux-py311.txt --extra-index-url https://download.pytorch.org/whl/cpu
+          pip install --require-hashes -r locks/cases.txt
+      - id: saved
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: study
+          key: help-center-${{ hashFiles('docmind/cases/articles.py', 'docmind/embeddings.py', 'docmind/config.py', 'scripts/case_quality.py') }}
+      - name: Read 6,221 help articles, and choose 30 questions of real customers
+        if: steps.saved.outputs.cache-hit != 'true'
+        run: python scripts/case_quality.py prepare study --cases 30
+      - name: Prepare Salesforce
+        if: startsWith(inputs.step, '1')
+        env:
+          SF_DOMAIN: ${{ secrets.SF_DOMAIN }}
+          SF_CLIENT_ID: ${{ secrets.SF_CLIENT_ID }}
+          SF_CLIENT_SECRET: ${{ secrets.SF_CLIENT_SECRET }}
+        run: python -m docmind.cases setup --messages study/cases.jsonl | tee "$GITHUB_STEP_SUMMARY"
+  draft:
+    if: startsWith(inputs.step, '2')
+    needs: prepare
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3, 4]
+    services:
+      ollama:
+        image: ollama/ollama:0.40.25
+        env:
+          OLLAMA_CONTEXT_LENGTH: 8192
+          OLLAMA_KEEP_ALIVE: -1
+        ports: ["11434:11434"]
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with: {python-version: "3.11"}
+      - name: Install the locked packages
+        run: |
+          pip install --require-hashes -r locks/cpu-linux-py311.txt --extra-index-url https://download.pytorch.org/whl/cpu
+          pip install --require-hashes -r locks/cases.txt
+      - uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: study
+          key: help-center-${{ hashFiles('docmind/cases/articles.py', 'docmind/embeddings.py', 'docmind/config.py', 'scripts/case_quality.py') }}
+          fail-on-cache-miss: true
+      - name: Load the model
+        run: docker exec ${{ job.services.ollama.id }} ollama pull qwen2.5:7b
+      - name: Make sure that the agent can only read cases and leave drafts
+        env:
+          SF_DOMAIN: ${{ secrets.SF_DOMAIN }}
+          SF_CLIENT_ID: ${{ secrets.SF_CLIENT_ID }}
+          SF_CLIENT_SECRET: ${{ secrets.SF_CLIENT_SECRET }}
+        run: python -m docmind.cases check
+      - name: Draft replies for a quarter of the open cases
+        env:
+          SF_DOMAIN: ${{ secrets.SF_DOMAIN }}
+          SF_CLIENT_ID: ${{ secrets.SF_CLIENT_ID }}
+          SF_CLIENT_SECRET: ${{ secrets.SF_CLIENT_SECRET }}
+          DOCMIND_LLM_PROVIDER: gateway
+          DOCMIND_GATEWAY_URL: http://127.0.0.1:11434
+          DOCMIND_LLM_MODEL: qwen2.5:7b
+        run: python -m docmind.cases draft --library study/help.db --part ${{ matrix.part }}/4
+  count:
+    if: ${{ always() && !startsWith(inputs.step, '1') }}
+    needs: draft
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with: {python-version: "3.11"}
+      - name: Install the locked packages
+        run: |
+          pip install --require-hashes -r locks/cpu-linux-py311.txt --extra-index-url https://download.pytorch.org/whl/cpu
+          pip install --require-hashes -r locks/cases.txt
+      - name: Count what became of the drafts
+        env:
+          SF_DOMAIN: ${{ secrets.SF_DOMAIN }}
+          SF_CLIENT_ID: ${{ secrets.SF_CLIENT_ID }}
+          SF_CLIENT_SECRET: ${{ secrets.SF_CLIENT_SECRET }}
+        run: python -m docmind.cases report | tee "$GITHUB_STEP_SUMMARY"

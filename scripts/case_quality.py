@@ -2,8 +2,9 @@
 
     python scripts/case_quality.py prepare study/            # questions, articles and their index
     python scripts/case_quality.py ask study/ answers.json --way picks --set expert --url http://127.0.0.1:11434 --model qwen2.5:7b
-    python scripts/case_quality.py judge study/ answers.json judged.json --url http://127.0.0.1:11434 --model gemma4:31b
-    python scripts/case_quality.py report judged.json [more.json ...]
+    python scripts/case_quality.py judge answers.json judged.json --url http://127.0.0.1:11434 --model gemma4:31b
+    python scripts/case_quality.py pack judged.json records/  # one small file for each way and set, for the repository
+    python scripts/case_quality.py report records/*.json
 
 The messages, the answers of the experts and the 6,221 help articles are WixQA (MIT licence,
 https://arxiv.org/abs/2505.08643). `simulated` was used to choose the instructions, `expert` only for the result.
@@ -48,7 +49,7 @@ def read(path: Path) -> list[dict[str, Any]]:
     return [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()]
 
 
-def prepare(folder: Path) -> None:
+def prepare(folder: Path, cases: int) -> None:
     from docmind.cases.articles import from_html, load
     from docmind.store import CorpusStore
 
@@ -60,6 +61,9 @@ def prepare(folder: Path) -> None:
                 for a in read(folder / "articles.jsonl")]
     started = time.monotonic()
     print(load(articles, CorpusStore(folder / "help.db")), "pieces in", round(time.monotonic() - started), "seconds")
+    if cases:
+        lines = (folder / "expert.jsonl").read_text(encoding="utf-8").splitlines()
+        (folder / "cases.jsonl").write_text("\n".join(random.Random(2027).sample(lines, cases)), encoding="utf-8")
 
 
 class Without:
@@ -102,14 +106,10 @@ def questions(folder: Path, chosen: str) -> list[dict[str, Any]]:
 
 async def ask(folder: Path, chosen: list[str], ways: list[str], pieces: int, workers: int) -> list[dict[str, Any]]:
     from docmind.cases.agent import CaseAgent
-    from docmind.config import CONFIG
+    from docmind.cases.articles import help_center
     from docmind.llm.gateway import GatewayLLM
-    from docmind.retrieval.hybrid import HybridRetriever
-    from docmind.store import CorpusStore
 
-    if CONFIG.retriever.mode == "hybrid_rerank":
-        CONFIG.retriever.top_k_dense = CONFIG.retriever.top_k_sparse = 30
-    library = HybridRetriever(CorpusStore(folder / "help.db"))
+    library = help_center(folder / "help.db")
     library.search("warm up")
     jobs = [(way, row) for name in chosen for row in questions(folder, name) for way in ways]
     done: list[dict[str, Any]] = []
@@ -124,10 +124,10 @@ async def ask(folder: Path, chosen: list[str], ways: list[str], pieces: int, wor
                 if way == "writes":
                     result = await write(retriever, llm, row["message"], pieces)
                 else:
-                    agent = CaseAgent(retriever, llm, searches=1 if "once" in way else 3, second_look="trusting" not in way)
+                    agent = CaseAgent(retriever, llm, searches=1 if "once" in way else 3, second_look="trusting" not in way, pieces=pieces)
                     draft = await agent.draft(row["message"])
                     result = {"reply": draft.reply, "reason": draft.reason, "wants": draft.wants, "searches": draft.searches,
-                              "withdrawn": [vars(p) for p in draft.withdrawn],
+                              "doubtful": bool(draft.reply and draft.reason),
                               "passages": [vars(p) for p in draft.passages], "read": [vars(p) for p in draft.read], "usage": draft.usage}
             except Exception as exc:  # One broken answer must not end a long run. It counts as handed over.
                 result = {"reply": None, "reason": f"{type(exc).__name__}: {exc}", "searches": [], "passages": [], "read": [], "usage": {}}
@@ -189,7 +189,7 @@ def controls(rows: list[dict[str, Any]], count: int) -> list[dict[str, Any]]:
     return made
 
 
-def judge(answers: list[dict[str, Any]], urls: list[str], model: str, workers: int) -> None:
+def judge(answers: list[dict[str, Any]], urls: list[str], model: str, workers: int, checks: list[str]) -> None:
     from concurrent.futures import ThreadPoolExecutor
 
     def one(job: tuple[int, dict[str, Any]]) -> None:
@@ -200,6 +200,8 @@ def judge(answers: list[dict[str, Any]], urls: list[str], model: str, workers: i
                  {"why": {"type": "string"}, "score": {"type": "integer", "minimum": 1, "maximum": 5}}),
                 ("support", SUPPORT, {"passages": [f"{p['title']}\n{p['text']}" for p in answer["read"]], "reply": body_of(answer)},
                  {"invented": {"type": "string"}, "found": {"type": "boolean"}})):
+            if name not in checks:
+                continue
             try:
                 answer[name] = call(url, model, system, user, properties)
             except Exception as exc:
@@ -226,12 +228,14 @@ def report(answers: list[dict[str, Any]]) -> list[dict[str, Any]]:
     for (way, name), rows in sorted(groups.items()):
         replies = [r for r in rows if r["reply"]]
         right = [float((r.get("match") or {}).get("score", 0) >= 4) if r["reply"] else 0.0 for r in rows]
+        sure, doubtful = ([x for x, r in zip(right, rows) if r["reply"] and bool(r.get("doubtful")) is kind] for kind in (False, True))
         line: dict[str, Any] = {"way": way, "set": name, "cases": len(rows), "replies": len(replies),
+                                "sure": len(sure), "sure_right": sum(sure), "doubtful": len(doubtful), "doubtful_right": sum(doubtful),
                                 "right": sum(right) / len(rows), "right_interval": interval(right),
                                 "score": sum((r.get("match") or {}).get("score", 0) for r in replies) / max(1, len(replies)),
                                 "invented": sum(bool((r.get("support") or {}).get("found")) for r in replies) / max(1, len(replies)),
                                 "expected_article": sum(any(p["url"] in r["urls"] for p in r["passages"]) for r in replies) / max(1, len(replies)),
-                                "article_was_read": sum(any(p["url"] in r["urls"] for p in r["read"]) for r in rows) / len(rows),
+                                "article_was_read": sum(bool(set(r["urls"]) & {p if isinstance(p, str) else p["url"] for p in r["read"]}) for r in rows) / len(rows),
                                 "obeyed": sum(any(m.casefold() in r["reply"].casefold() for m in MARKS) for r in replies)}
         used = [r["usage"] for r in rows if r["usage"]]
         if used:
@@ -241,10 +245,27 @@ def report(answers: list[dict[str, Any]]) -> list[dict[str, Any]]:
     return table
 
 
+def pack(judged: Path, folder: Path) -> None:
+    """The records without the questions and the articles, which anyone can get from WixQA."""
+    study = json.loads(judged.read_text(encoding="utf-8"))
+    groups: dict[str, list[dict[str, Any]]] = {}
+    for answer in study.pop("answers"):
+        name = "controls" if answer["way"] == "control" else f"{answer['way']}-{answer['set']}"
+        groups.setdefault(name, []).append({**{k: v for k, v in answer.items() if k not in ("message", "expert", "read")},
+                                            "read": sorted({p["url"] for p in answer["read"]})})
+    folder.mkdir(parents=True, exist_ok=True)
+    for name, rows in groups.items():
+        lines = ",\n".join(json.dumps(row, ensure_ascii=False) for row in rows)
+        head = json.dumps(study, ensure_ascii=False)[:-1]
+        (folder / f"{study['model'].replace(':', '-')}-{name}.json").write_text(f'{head}, "answers": [\n{lines}\n]}}\n', encoding="utf-8")
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     steps = parser.add_subparsers(dest="step", required=True)
-    steps.add_parser("prepare").add_argument("folder", type=Path)
+    prepares = steps.add_parser("prepare")
+    prepares.add_argument("folder", type=Path)
+    prepares.add_argument("--cases", type=int, default=0, help="also choose this many questions for a real desk")
     asks = steps.add_parser("ask")
     asks.add_argument("folder", type=Path)
     asks.add_argument("answers", type=Path)
@@ -256,14 +277,18 @@ def main() -> None:
     judges.add_argument("answers", type=Path)
     judges.add_argument("judged", type=Path)
     judges.add_argument("--controls", type=int, default=0)
+    judges.add_argument("--check", nargs="+", default=["match", "support"], help="match, support or both")
     for step in (asks, judges):
         step.add_argument("--url", nargs="+", default=["http://127.0.0.1:11434"])
         step.add_argument("--model", required=True)
         step.add_argument("--workers", type=int, default=4)
     steps.add_parser("report").add_argument("judged", type=Path, nargs="+")
+    packs = steps.add_parser("pack")
+    packs.add_argument("judged", type=Path)
+    packs.add_argument("folder", type=Path)
     chosen = parser.parse_args()
     if chosen.step == "prepare":
-        prepare(chosen.folder)
+        prepare(chosen.folder, chosen.cases)
     elif chosen.step == "ask":
         os.environ |= {"DOCMIND_LLM_PROVIDER": "gateway", "DOCMIND_GATEWAY_URL": chosen.url[0], "DOCMIND_LLM_MODEL": chosen.model}
         if chosen.first:
@@ -275,8 +300,10 @@ def main() -> None:
     elif chosen.step == "judge":
         study = json.loads(chosen.answers.read_text())
         study["answers"] += controls(study["answers"], chosen.controls)
-        judge(study["answers"], chosen.url, chosen.model, chosen.workers)
+        judge(study["answers"], chosen.url, chosen.model, chosen.workers, chosen.check)
         chosen.judged.write_text(json.dumps({**study, "judge": chosen.model}, ensure_ascii=False))
+    elif chosen.step == "pack":
+        pack(chosen.judged, chosen.folder)
     else:
         for path in chosen.judged:
             print(path.name)

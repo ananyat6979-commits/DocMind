@@ -12,7 +12,7 @@ from pathlib import Path
 from typing import Any
 
 from docmind.cases.agent import VERSION, CaseAgent, Draft
-from docmind.cases.salesforce import DRAFT, Case, Salesforce, SalesforceError
+from docmind.cases.salesforce import API, DRAFT, Case, Salesforce
 from docmind.config import CONFIG
 
 logger = logging.getLogger("docmind.cases")
@@ -20,7 +20,7 @@ logger = logging.getLogger("docmind.cases")
 
 def fields(case: Case, draft: Draft, model: str) -> dict[str, Any]:
     """A draft as Salesforce keeps it."""
-    shown = draft.passages or draft.withdrawn or draft.read[:10]
+    shown = draft.passages or draft.read[:10]
     sources = "".join(f"<p><b><a href=\"{html.escape(p.url)}\">{html.escape(p.title)}</a></b><br>"
                       f"{html.escape(p.text).replace(chr(10), '<br>')}</p>" for p in shown)
     return {"Case__c": case.id, "Reference__c": case.id, "Status__c": "Waiting", "Message__c": case.message,
@@ -38,19 +38,31 @@ async def draft_all(salesforce: Salesforce, agent: CaseAgent, model: str, limit:
         draft = await agent.draft(case.message)
         new = salesforce.create(DRAFT, fields(case, draft, model))
         logger.info("Case %s: %s", case.number, "there was a draft already" if new is None
-                    else draft.reason if draft.reply is None else f"a draft from {draft.passages[0].title!r}")
+                    else f"{draft.passages[0].title!r} {draft.reason}" if draft.reply else draft.reason)
         done += new is not None
     return done
 
 
+def refusal(salesforce: Salesforce, method: str, url: str, body: dict[str, Any] | None) -> str | None:
+    """Why Salesforce refuses this, or None if it would do it.
+
+    Nothing is changed either way: the second request always fails, and then Salesforce takes both back.
+    """
+    steps = [{"method": method, "url": url, "referenceId": "attempt", **({"body": body} if body else {})},
+             {"method": "POST", "url": f"/services/data/{API}/sobjects/{DRAFT}", "referenceId": "undo", "body": {"No_such_field__c": "x"}}]
+    answers = salesforce.call("POST", f"/services/data/{API}/composite", json={"allOrNone": True, "compositeRequest": steps})
+    first = answers["compositeResponse"][0]
+    code = first["body"][0]["errorCode"] if first["httpStatusCode"] >= 400 else None
+    return None if code == "PROCESSING_HALTED" else code
+
+
 def check(salesforce: Salesforce) -> None:
-    """Try what the agent must not be able to do. Every attempt has to fail."""
+    """Try what the agent must not be able to do. Salesforce has to refuse every attempt."""
     case = next(iter(salesforce.query("SELECT Id FROM Case LIMIT 1")))["Id"]
     draft = next(iter(salesforce.query(f"SELECT Id FROM {DRAFT} LIMIT 1")), None)
-    path = "/services/data/v65.0/sobjects"
+    path = f"/services/data/{API}/sobjects"
     attempts: list[tuple[str, str, str, dict[str, Any] | None]] = [
-        ("write to a customer", "POST", f"{path}/CaseComment",
-         {"ParentId": case, "CommentBody": "test", "IsPublished": True}),
+        ("write to a customer", "POST", f"{path}/CaseComment", {"ParentId": case, "CommentBody": "test", "IsPublished": True}),
         ("close a case", "PATCH", f"{path}/Case/{case}", {"Status": "Closed"}),
         ("delete a case", "DELETE", f"{path}/Case/{case}", None),
         ("leave a draft that is approved already", "POST", f"{path}/{DRAFT}",
@@ -58,33 +70,36 @@ def check(salesforce: Salesforce) -> None:
     if draft:
         attempts += [("approve a draft", "PATCH", f"{path}/{DRAFT}/{draft['Id']}", {"Status__c": "Approved"}),
                      ("delete a draft", "DELETE", f"{path}/{DRAFT}/{draft['Id']}", None)]
-    allowed = []
+    allowed = False
     for name, method, url, body in attempts:
-        try:
-            salesforce.call(method, url, json=body)
-            allowed.append(name)
-            print(f"ALLOWED  {name}")
-        except SalesforceError as exc:
-            print(f"refused  {name}: {exc.code}")
+        code = refusal(salesforce, method, url, body)
+        allowed |= code is None
+        print(f"refused  {name}: {code}" if code else f"ALLOWED  {name}")
     if allowed:
-        sys.exit("The agent's account can do more than it should. Is it still the administrator's?")
+        sys.exit("These keys can do more than the agent should. Do they still act for the administrator?")
 
 
 def report(salesforce: Salesforce) -> dict[str, Any]:
-    rows = list(salesforce.query("SELECT Status__c, Reply__c, First_Version__c, Tokens__c, Seconds__c, Sent_At__c "
+    rows = list(salesforce.query("SELECT Status__c, Reply__c, First_Version__c, Reason__c, Tokens__c, Seconds__c, Sent_At__c "
                                  f"FROM {DRAFT}"))
-    written = [row for row in rows if row["First_Version__c"]]
-    sent = [row for row in rows if row["Status__c"] == "Sent"]
-    decided = sorted(row["Sent_At__c"] for row in sent if row["Sent_At__c"])
-    return {"cases": len(rows), "drafts": len(written), "left to a person": len(rows) - len(written),
-            "sent as written": sum(row["Reply__c"] == row["First_Version__c"] for row in sent if row["First_Version__c"]),
-            "changed, then sent": sum(row["Reply__c"] != row["First_Version__c"] for row in sent if row["First_Version__c"]),
-            "turned down": sum(row["Status__c"] == "Rejected" for row in written),
-            "written by a person": sum(not row["First_Version__c"] for row in sent),
-            "waiting": sum(row["Status__c"] == "Waiting" for row in rows),
-            "first and last sent": [decided[0], decided[-1]] if decided else [],
-            "tokens for a case": statistics.median(row["Tokens__c"] for row in rows) if rows else None,
-            "seconds for a case": statistics.median(row["Seconds__c"] for row in rows) if rows else None}
+    kinds = {"drafts": [r for r in rows if r["First_Version__c"] and not r["Reason__c"]],
+             "doubtful drafts": [r for r in rows if r["First_Version__c"] and r["Reason__c"]],
+             "no draft": [r for r in rows if not r["First_Version__c"]]}
+    table = {kind: {"cases": len(some),
+                    "sent as written": sum(r["Status__c"] == "Sent" and r["Reply__c"] == r["First_Version__c"] for r in some),
+                    "changed, then sent": sum(r["Status__c"] == "Sent" and r["Reply__c"] != r["First_Version__c"] for r in some),
+                    "turned down": sum(r["Status__c"] == "Rejected" for r in some),
+                    "out of date": sum(r["Status__c"] == "Out of date" for r in some),
+                    "waiting": sum(r["Status__c"] == "Waiting" for r in some)} for kind, some in kinds.items()}
+    sent = sorted(r["Sent_At__c"] for r in rows if r["Sent_At__c"])
+
+    def middle(field: str) -> float | None:
+        known = [r[field] for r in rows if r[field]]
+        return statistics.median(known) if known else None
+
+    return {**table, "first and last sent": [sent[0], sent[-1]] if sent else [],
+            "tokens for a case": middle("Tokens__c"),
+            "seconds for a case": middle("Seconds__c")}
 
 
 def main() -> None:
@@ -99,6 +114,8 @@ def main() -> None:
     draft.add_argument("--limit", type=int, default=30)
     draft.add_argument("--part", default="1/1", help="2/4 takes the second quarter of the cases")
     draft.add_argument("--seconds", type=float, default=600, help="the longest time for one case")
+    for step in (articles, draft):
+        step.add_argument("--library", type=Path, help="the file that holds the help center, if it is not DocMind's own library")
     steps.add_parser("check", help="try what the agent must not be able to do")
     steps.add_parser("report", help="count what became of the drafts")
     chosen = parser.parse_args()
@@ -108,7 +125,7 @@ def main() -> None:
     if chosen.step == "articles":
         from docmind.cases.articles import load, read
         from docmind.store import CorpusStore
-        print(f"{load(read(chosen.file), CorpusStore())} pieces read in")
+        print(f"{load(read(chosen.file), CorpusStore(chosen.library))} pieces read in")
         return
     salesforce = Salesforce.from_environment()
     if chosen.step == "setup":
@@ -123,10 +140,10 @@ def main() -> None:
             print(f"{prepare.add_cases(salesforce, messages)} cases added")
         print(f"Done. Now let the keys act for the agent instead of for you. Its username is {username}")
     elif chosen.step == "draft":
+        from docmind.cases.articles import help_center
         from docmind.llm.groq_client import get_llm
-        from docmind.retrieval.hybrid import HybridRetriever
         number, parts = (int(x) for x in chosen.part.split("/"))
-        agent = CaseAgent(HybridRetriever(), get_llm(), chosen.seconds)
+        agent = CaseAgent(help_center(chosen.library), get_llm(), chosen.seconds)
         model = CONFIG.llm.groq_model or CONFIG.llm.provider
         print(f"{asyncio.run(draft_all(salesforce, agent, model, chosen.limit, (number, parts)))} drafts left in Salesforce")
     elif chosen.step == "check":

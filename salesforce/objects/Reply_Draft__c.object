@@ -74,7 +74,7 @@
     </fields>
     <fields>
         <fullName>Reason__c</fullName>
-        <label>Why there is no draft</label>
+        <label>Note from the agent</label>
         <type>Text</type>
         <length>255</length>
     </fields>
