@@ -1,11 +1,11 @@
-name: Rehearsal of the support desk, against a pretend Salesforce
+name: Answers to the practice questions
 on:
   push:
     branches: [try/support-desk-rehearsal]
 permissions:
   contents: read
 concurrency:
-  group: rehearsal
+  group: answers
 env:
   PYTHONUTF8: "1"
   DOCMIND_LLM_MODEL: qwen3.5:9b
@@ -39,7 +39,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [1, 2, 3, 4, 5, 6, 7, 8]
+        part: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20]
     services:
       ollama:
         image: ollama/ollama:0.40.25
@@ -62,13 +62,11 @@ jobs:
           fail-on-cache-miss: true
       - name: Load the model
         run: docker exec ${{ job.services.ollama.id }} ollama pull "$DOCMIND_LLM_MODEL"
-      - name: Make sure that the agent can only read cases and leave drafts
-        run: python rehearse.py check
       - name: Draft replies for an eighth of the open cases
         env:
           DOCMIND_LLM_PROVIDER: gateway
           DOCMIND_GATEWAY_URL: http://127.0.0.1:11434
           DOCMIND_REASONING_EFFORT: none # No hidden notes before the answer, they take minutes here.
-        run: python rehearse.py draft --library study/help.db --limit 50 --part ${{ matrix.part }}/8 --seconds 1200
+        run: python answers.py ${{ matrix.part }}/20
       - if: always()
-        run: free -m; docker stats --no-stream; docker logs ${{ job.services.ollama.id }} 2>&1 | grep -i 'eval time\|tokens per second\|cpu' | tail -20; lscpu | head -20
+        run: docker logs ${{ job.services.ollama.id }} 2>&1 | grep -i 'presence_penalty\|prompt eval time' | tail -4

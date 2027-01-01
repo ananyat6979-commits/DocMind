@@ -70,3 +70,16 @@ python -m docmind.cases.tools
 ```
 
 `open_cases` reads the cases that have no draft, `search_articles` searches the help articles and gives each section a number, and `leave_draft` takes the numbers of the chosen sections and saves the draft. There is no tool that sends something, and `leave_draft` takes no text of its own. So the limits above hold for every assistant, whatever instructions it has.
+
+## How good are the drafts?
+
+@RESULT@ The [study](../reports/releases/r17/README.md) has all numbers, and says how they were measured and what they don't show.
+
+## What it can't do
+
+- It only knows what the help articles say. It can't look at a customer's order, bill or account, so questions about those need a person.
+- It only writes the first reply. When the customer writes back, a person takes over.
+- It copies whole sections. So a reply can hold more than the customer asked for, and it doesn't sound personal. The person can change it before it goes out.
+- It was measured with English questions about one product, and with small models that run without a graphics card.
+- So far it has only met the pretend Salesforce, and not a real one.
+- Everyone can read the logs of a public repository. They show the numbers of the cases and the titles of the articles, but no messages. For real customers, run it in a private repository or on your own computer.
