@@ -11,6 +11,8 @@ import sys
 from pathlib import Path
 from typing import Any
 
+import httpx
+
 from docmind.cases.agent import VERSION, CaseAgent, Draft
 from docmind.cases.salesforce import API, DRAFT, Case, Salesforce
 from docmind.config import CONFIG
@@ -30,17 +32,26 @@ def fields(case: Case, draft: Draft, model: str) -> dict[str, Any]:
             "Tokens__c": draft.usage["prompt_tokens"] + draft.usage["completion_tokens"]}
 
 
-async def draft_all(salesforce: Salesforce, agent: CaseAgent, model: str, limit: int, part: tuple[int, int]) -> int:
-    done = 0
+async def draft_all(salesforce: Salesforce, agent: CaseAgent, model: str, limit: int, part: tuple[int, int]) -> tuple[int, int]:
+    """How many drafts were left, and how many cases failed. A case that fails does not hold up the ones after it."""
+    done = failed = in_a_row = 0
     for case in salesforce.waiting_cases(limit):
         if int(case.number) % part[1] != part[0] - 1:
             continue
-        draft = await agent.draft(case.message)
-        new = salesforce.create(DRAFT, fields(case, draft, model))
+        try:
+            draft = await agent.draft(case.message)
+            new = salesforce.create(DRAFT, fields(case, draft, model))
+        except (OSError, RuntimeError, httpx.HTTPError) as exc:
+            logger.warning("Case %s: no draft this time. %s: %s", case.number, type(exc).__name__, exc)
+            failed, in_a_row = failed + 1, in_a_row + 1
+            if in_a_row == 3:  # Then it is not the case. The model or Salesforce is down.
+                break
+            continue
+        in_a_row = 0
         logger.info("Case %s: %s", case.number, "there was a draft already" if new is None
                     else f"{draft.passages[0].title!r} {draft.reason}" if draft.reply else draft.reason)
         done += new is not None
-    return done
+    return done, failed
 
 
 def refusal(salesforce: Salesforce, method: str, url: str, body: dict[str, Any] | None) -> str | None:
@@ -146,7 +157,10 @@ def main() -> None:
         number, parts = (int(x) for x in chosen.part.split("/"))
         agent = CaseAgent(help_center(chosen.library), get_llm(), chosen.seconds)
         model = CONFIG.llm.groq_model or CONFIG.llm.provider
-        print(f"{asyncio.run(draft_all(salesforce, agent, model, chosen.limit, (number, parts)))} drafts left in Salesforce")
+        done, failed = asyncio.run(draft_all(salesforce, agent, model, chosen.limit, (number, parts)))
+        print(f"{done} drafts left in Salesforce")
+        if failed:
+            sys.exit(f"{failed} cases failed and have no draft yet. Run this again.")
     elif chosen.step == "check":
         check(salesforce)
     else:

@@ -17,7 +17,7 @@ pytest.importorskip("langgraph")
 
 from docmind.cases import setup  # noqa: E402
 from docmind.cases.__main__ import check, draft_all, report  # noqa: E402
-from docmind.cases.agent import DOUBT, GREETING, NOTHING, REPLY_BYTES, CaseAgent, Passage, compose  # noqa: E402
+from docmind.cases.agent import DOUBT, GREETING, NOT_READ, NOTHING, REPLY_BYTES, CaseAgent, Passage, compose  # noqa: E402
 from docmind.cases.articles import blocks, from_html, load, pieces, sections  # noqa: E402
 from docmind.cases.salesforce import DRAFT, Salesforce, SalesforceError, host  # noqa: E402
 from docmind.cases.stand_in import RIGHTS, StandIn  # noqa: E402
@@ -134,7 +134,7 @@ def run(there, agent, limit=1000, part=(1, 1)):
 
 def test_a_person_approves_before_the_customer_gets_anything(library):
     there, agent = desk(library, ["How do I block time?"])
-    assert run(there, agent) == 1 and run(there, agent) == 0
+    assert run(there, agent) == (1, 0) and run(there, agent) == (0, 0)
     draft = drafts(there)[0]
     assert draft["Status__c"] == "Waiting" and not there.records["CaseComment"]
     person = there.connect("person")
@@ -206,8 +206,8 @@ def test_breakdowns_leave_one_draft_for_each_case(library, seed):
     there.faults = (chance.choice(kinds) for _ in iter(int, 1))
     for _ in range(50):  # Whoever runs it starts it again after a crash.
         try:
-            run(there, agent)
-            break
+            if run(there, agent)[1] == 0:
+                break
         except (httpx.TransportError, SalesforceError):
             continue
     assert sorted(d["Case__c"] for d in drafts(there)) == sorted(there.records["Case"])
@@ -215,7 +215,32 @@ def test_breakdowns_leave_one_draft_for_each_case(library, seed):
 
 def test_parts_share_the_cases(library):
     there, agent = desk(library, [f"Question {n}" for n in range(10)])
-    assert sum(run(there, agent, part=(n, 3)) for n in (1, 2, 3)) == 10
+    assert sum(run(there, agent, part=(n, 3))[0] for n in (1, 2, 3)) == 10
+
+
+def test_one_bad_case_does_not_hold_up_the_others(library):
+    there, agent = desk(library, ["", "How do I block time?", "x" * 9000, "How do I block time?"])
+    usual, tries = agent.llm.complete, iter([TimeoutError("too slow"), None, None])
+
+    def sometimes(messages, **options):
+        problem = next(tries)
+        if problem:
+            raise problem
+        return usual(messages, **options)
+
+    agent.llm.complete = sometimes
+    assert run(there, agent) == (3, 1) and run(there, agent) == (1, 0)
+    assert sorted(d["Reason__c"] for d in drafts(there)) == ["", "", NOT_READ, NOT_READ]
+
+
+def test_it_stops_when_the_model_is_down(library):
+    there, agent = desk(library, ["How do I block time?"] * 9)
+
+    def down(messages, **options):
+        raise ConnectionError("nobody there")
+
+    agent.llm.complete = down
+    assert run(there, agent) == (0, 3) and not there.records[DRAFT]
 
 
 def test_a_wrong_key_is_reported_at_once():
