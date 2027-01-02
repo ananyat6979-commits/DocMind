@@ -9,6 +9,25 @@ from playwright.sync_api import sync_playwright,expect
 ROOT=Path(__file__).resolve().parents[1]
 
 
+def check_cases(page,address,out):
+    """The page with the support desk's customers: every count on it has to follow from its data."""
+    cases=json.loads((ROOT/'.site-dist/cases.json').read_text(encoding='utf-8'))['cases']
+    solved={way:sum(c[way].get('score',0)>=4 for c in cases) for way in ('picks','writes')}
+    nothing=sum('passages' not in c['picks'] for c in cases)
+    page.goto(address+'/cases.html',wait_until='networkidle')
+    expect(page.locator('#grid button')).to_have_count(len(cases))
+    expect(page.locator('#counts')).to_contain_text(f"{solved['picks']} of {len(cases)}")
+    page.screenshot(path=str(out/'cases-desktop.png'))
+    page.locator('#state').select_option('none');expect(page.locator('#counts')).to_contain_text(f'Showing {nothing}.')
+    page.locator('#state').select_option('all');page.locator('#way label').last.click()
+    expect(page.locator('#counts')).to_contain_text(f"{solved['writes']} of {len(cases)}")
+    page.locator('#grid button').nth(7).click();expect(page.locator('#detail')).to_contain_text(cases[7]['message'].split('\n')[0][:60])
+    page.set_viewport_size({'width':390,'height':844});page.goto(address+'/cases.html',wait_until='networkidle')
+    assert page.evaluate('document.documentElement.scrollWidth <= window.innerWidth'), 'Mobile layout overflow'
+    page.screenshot(path=str(out/'cases-mobile.png'));page.set_viewport_size({'width':1440,'height':1000})
+    return {'customers':len(cases),'solved':solved,'without_draft':nothing}
+
+
 def check(out):
     out.mkdir(parents=True,exist_ok=True)
     server=ThreadingHTTPServer(('127.0.0.1',0),partial(SimpleHTTPRequestHandler,directory=str(ROOT/'.site-dist')))
@@ -33,9 +52,10 @@ def check(out):
             page.set_viewport_size({'width':390,'height':844});page.goto('http://127.0.0.1:'+str(server.server_port),wait_until='networkidle')
             assert page.evaluate('document.documentElement.scrollWidth <= window.innerWidth'), 'Mobile layout overflow'
             page.screenshot(path=str(out/'showcase-mobile.png'))
+            desk=check_cases(page,'http://127.0.0.1:'+str(server.server_port),out)
             assert not errors,errors
             browser.close()
-        report={'real_browser':True,'filters_checked':True,'unserved_preserved':57,'original_format_failures_preserved':103,'mobile_width':390,'page_errors':errors,'hosted_inference_calls':0,'private_documents_published':False}
+        report={'real_browser':True,'filters_checked':True,'unserved_preserved':57,'original_format_failures_preserved':103,'mobile_width':390,'support_desk':desk,'page_errors':errors,'hosted_inference_calls':0,'private_documents_published':False}
         (out/'checks.json').write_text(json.dumps(report,indent=2),encoding='utf-8');print(json.dumps(report))
     finally:server.shutdown();server.server_close();thread.join(timeout=5)
 

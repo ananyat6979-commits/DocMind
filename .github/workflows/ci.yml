@@ -26,7 +26,7 @@ jobs:
         run: |
           pip install numpy faiss-cpu pypdfium2 python-docx fastapi httpx python-multipart \
                       streamlit python-dotenv tqdm pytest pyyaml ruff mypy regex lingua-language-detector==2.1.1 \
-                      opentelemetry-sdk opentelemetry-exporter-otlp-proto-http
+                      opentelemetry-sdk opentelemetry-exporter-otlp-proto-http langgraph==1.3.6 mcp==2.4.1
       - name: Syntax and undefined-name checks
         run: ruff check docmind scripts tests benchmarks
       - name: Strong lint for repaired runtime paths

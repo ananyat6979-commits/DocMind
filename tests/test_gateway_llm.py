@@ -33,7 +33,7 @@ def ask(monkeypatch):
 
         async def call():
             try:
-                return await session.complete(MESSAGES, temperature=0, max_tokens=9)
+                return await session.complete(MESSAGES, temperature=0, max_tokens=9, presence_penalty=0)
             finally:
                 await llm.aclose()
         return session, lambda: asyncio.run(call())
@@ -49,7 +49,7 @@ def test_request_keeps_roles_and_reply_is_accounted(ask):
     session, call = ask(handler)
     assert call() == "answer"
     assert json.loads(seen[0].content) == {
-        "model": "small", "messages": MESSAGES, "temperature": 0, "max_tokens": 9}
+        "model": "small", "messages": MESSAGES, "temperature": 0, "max_tokens": 9, "presence_penalty": 0}
     assert seen[0].headers["authorization"] == "Bearer ia-docmind"
     assert session.usage() == {"prompt_tokens": 7, "completion_tokens": 2, "usage_unknown_calls": 0}
 
