@@ -54,7 +54,7 @@ A [Developer Edition](https://developer.salesforce.com/signup) is free and has e
 3. Save three secrets in your copy of this repository, under **Settings**, **Secrets and variables**, **Actions**: `SF_DOMAIN` (the address that ends in `.my.salesforce.com`), and `SF_CLIENT_ID` and `SF_CLIENT_SECRET` (the key and the secret of the app).
 4. Open **Actions**, **Draft replies in Salesforce**, and run **1 prepare Salesforce**. It adds the record for drafts with its rules, an account for the agent, and 30 questions of real customers as test cases. Then [four tests](../salesforce/classes/ReplyDraftTest.cls) run inside Salesforce. At the end it shows the username of the agent.
 5. Go back to **Run As** and enter that username. From now on the keys can only do what the agent may do.
-6. Run **2 draft replies**. It first checks that the agent can't do more than it should. Then it writes a draft for each case.
+6. Run **2 draft replies**. It first checks that the agent can't do more than it should. Then it writes a draft for each case with a message from a customer. The sample cases of a new account have only a subject, so they are left out.
 7. In Salesforce, open **Reply drafts** and decide on each one. To approve it, set its status to **Approved**. You can change the reply before that.
 8. Run **3 count the results**. It shows how many drafts were sent as they were, changed or turned down.
 

@@ -62,7 +62,9 @@ def refusal(salesforce: Salesforce, method: str, url: str, body: dict[str, Any] 
     """
     steps = [{"method": method, "url": url, "referenceId": "attempt", **({"body": body} if body else {})},
              {"method": "POST", "url": f"/services/data/{API}/sobjects/{DRAFT}", "referenceId": "undo", "body": {"No_such_field__c": "x"}}]
-    answers = salesforce.call("POST", f"/services/data/{API}/composite", json={"allOrNone": True, "compositeRequest": steps})
+    answers = salesforce.call("POST", f"/services/data/{API}/composite", json={
+        "allOrNone": True, "compositeRequest": steps,
+        "collateSubrequests": False})  # Otherwise Salesforce bundles two POSTs, and the second fails before the first was tried.
     first = answers["compositeResponse"][0]
     code = first["body"][0]["errorCode"] if first["httpStatusCode"] >= 400 else None
     return None if code == "PROCESSING_HALTED" else code

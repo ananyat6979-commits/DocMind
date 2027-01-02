@@ -123,7 +123,7 @@ class Salesforce:
             raise
 
     def waiting_cases(self, limit: int) -> list[Case]:
-        """Open cases without a draft, the oldest first."""
-        rows = self.query(f"SELECT Id, CaseNumber, Subject, Description FROM Case WHERE IsClosed = false "
+        """Open cases without a draft, the oldest first. A case without a message is a note, so there is nobody to answer."""
+        rows = self.query(f"SELECT Id, CaseNumber, Description FROM Case WHERE IsClosed = false "
                           f"AND Id NOT IN (SELECT Case__c FROM {DRAFT}) ORDER BY CaseNumber LIMIT {int(limit)}")
-        return [Case(row["Id"], row["CaseNumber"], (row["Description"] or row["Subject"] or "").strip()) for row in rows]
+        return [Case(row["Id"], row["CaseNumber"], row["Description"].strip()) for row in rows if (row["Description"] or "").strip()]

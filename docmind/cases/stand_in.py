@@ -95,11 +95,16 @@ class StandIn:
             return 200, self._pages[int(rest.removeprefix("query/"))]
         values = json.loads(request.content) if request.content else {}
         if rest == "composite":
-            return 200, {"compositeResponse": self._all_or_nothing(values["compositeRequest"], role)}
+            return 200, {"compositeResponse": self._all_or_nothing(values["compositeRequest"], role, values.get("collateSubrequests", True))}
         return self._change(request.method, rest, values, role)
 
-    def _all_or_nothing(self, steps: list[Any], role: str) -> list[Record]:
+    def _all_or_nothing(self, steps: list[Any], role: str, bundled: bool) -> list[Record]:
         before, answers = copy.deepcopy(self.records), []
+        halted = {"httpStatusCode": 400, "body": [{"errorCode": "PROCESSING_HALTED", "message": "The transaction was rolled back."}]}
+        if bundled and len({step["method"] for step in steps}) == 1:  # Then a wrong field stops all of them first.
+            if any(field not in FIELDS for step in steps if f"/{DRAFT}" in step["url"] for field in step.get("body", {})):
+                wrong = {"httpStatusCode": 400, "body": [{"errorCode": "INVALID_FIELD", "message": "No such column"}]}
+                return [halted] * (len(steps) - 1) + [wrong]
         for step in steps:
             try:
                 status, body = self._change(step["method"], step["url"].removeprefix(f"/services/data/{API}/"), step.get("body", {}), role)
@@ -109,7 +114,6 @@ class StandIn:
         if all(answer["httpStatusCode"] < 400 for answer in answers):
             return answers
         self.records = before
-        halted = {"httpStatusCode": 400, "body": [{"errorCode": "PROCESSING_HALTED", "message": "The transaction was rolled back."}]}
         return [answer if answer["httpStatusCode"] >= 400 else halted for answer in answers]
 
     def _change(self, method: str, rest: str, values: Record, role: str) -> tuple[int, Any]:

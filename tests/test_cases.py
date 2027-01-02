@@ -182,6 +182,14 @@ def test_a_reply_is_not_sent_when_the_case_went_on(library):
     assert draft["Status__c"] == "Out of date" and len(there.records["CaseComment"]) == 1
 
 
+def test_a_case_without_a_message_gets_no_draft(library):
+    """A new Salesforce account comes with such cases. They have only a subject."""
+    there, agent = desk(library, ["How do I block time?"])
+    there.connect("person").create("Case", {"Subject": "Generator makes a noise", "Description": None, "Status": "New"})
+    run(there, agent)
+    assert [draft["Message__c"] for draft in drafts(there)] == ["How do I block time?"]
+
+
 def test_the_agents_account_can_only_leave_drafts(library, capsys):
     there, agent = desk(library, ["How do I block time?"])
     run(there, agent)
@@ -246,7 +254,7 @@ def test_parts_share_the_cases(library):
 
 
 def test_one_bad_case_does_not_hold_up_the_others(library):
-    there, agent = desk(library, ["", "How do I block time?", "x" * 9000, "How do I block time?"])
+    there, agent = desk(library, ["y" * 9000, "How do I block time?", "x" * 9000, "How do I block time?"])
     usual, tries = agent.llm.complete, iter([TimeoutError("too slow"), None, None])
 
     def sometimes(messages, **options):
